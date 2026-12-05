@@ -207,6 +207,37 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 #chatPage>#attachmentPreview.videoPreviewCompact .attachmentPreviewRemove{z-index:2}
 @media(max-width:420px){#chatPage>#chatMessages.chatArea{padding:12px 10px}}
 
+
+/* v1.7.0 video editor */
+#chatPage>#attachmentPreview.videoPreviewCompact{display:flex;align-items:center;gap:8px;padding:5px 8px!important;margin:5px 8px!important;background:#fff!important;border:1px solid #e8e8ed!important;border-radius:16px!important;box-shadow:0 2px 8px #0000000d}
+#chatPage>#attachmentPreview.videoPreviewCompact #attachmentPreviewContent{display:flex;align-items:center;gap:9px;line-height:normal}
+#chatPage>#attachmentPreview.videoPreviewCompact .attachmentPreviewMedia{width:58px!important;height:58px!important;max-width:58px!important;max-height:58px!important;object-fit:cover!important;border-radius:10px!important}
+#chatPage>#attachmentPreview.videoPreviewCompact .attachmentPreviewName{display:block!important;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#444}
+#chatPage>#attachmentPreview.videoPreviewCompact .attachmentPreviewRemove{position:static!important;flex:0 0 27px;margin-left:2px}
+.videoEditOpen{border:0;background:#fff0df;color:#b85e08;border-radius:10px;width:38px;height:38px;font-size:20px;display:grid;place-items:center;flex:0 0 38px}
+#videoEditor{position:fixed;inset:0;z-index:200;background:#080b0d;color:#fff;display:flex;flex-direction:column}
+#videoEditor.hidden{display:none}
+.veTop{height:62px;display:flex;align-items:center;justify-content:space-around;gap:6px;padding:7px 10px;background:#11171b;flex:0 0 auto}
+.veTop button,.veTool{border:0;background:#293137;color:#fff;border-radius:50%;width:43px;height:43px;font-size:19px;display:grid;place-items:center}
+.vePreview{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#080b0d;overflow:hidden}
+#veVideo{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#veTextOverlay{position:absolute;left:50%;bottom:12%;transform:translateX(-50%);max-width:90%;text-align:center;color:white;font-weight:800;font-size:clamp(20px,5vw,32px);text-shadow:0 2px 5px #000,0 0 8px #000;white-space:pre-wrap;pointer-events:none}
+.veTimeline{padding:9px 14px;background:#11171b;flex:0 0 auto}
+.veFilmstrip{height:46px;border:2px solid #fff;border-radius:5px;overflow:hidden;display:flex;gap:2px;margin-bottom:8px;background:#252c31}
+.veFilmstrip span{flex:1;background:linear-gradient(135deg,#59636b,#20262b);opacity:.9}
+.veRangeRow{display:flex;gap:8px;align-items:center;font-size:12px;color:#dbe0e4}
+.veRangeRow input{margin:0;padding:0;accent-color:#fff;min-width:0}
+.veRangeRow label{white-space:nowrap}
+.veInfo{display:flex;align-items:center;gap:10px;padding:7px 14px;color:#e8edf0;font-size:13px}
+.veInfo button{border:0;border-radius:20px;background:#343d43;color:#fff;padding:8px 13px}
+.veBottom{padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:#11171b;flex:0 0 auto}
+.veCaption{display:flex;align-items:center;gap:8px;background:#20282d;border-radius:14px;padding:3px 10px}
+.veCaption input{background:transparent;border:0;color:#fff;margin:0;box-shadow:none!important}
+.veSendRow{display:flex;align-items:center;justify-content:space-between;margin-top:9px}
+.veSendRow button{border:0;border-radius:22px;padding:11px 17px;background:#16b866;color:#062b18;font-weight:700}
+.veMusicName{font-size:11px;color:#b9c4ca;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+@media(max-width:420px){.veTop{height:58px}.veTop button,.veTool{width:39px;height:39px}.veTimeline{padding:7px 10px}}
+
 </style>
 <!-- Version 1.6.5: compact gallery video preview restores no long background bar; preserve prior preview + realtime behavior -->
 <!-- Version 1.5.8: hide attachment storage paths from chat list previews -->
@@ -286,6 +317,34 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <div id="chatMessages" class="chatArea"></div>
 <div id="attachmentMenu" class="attachmentMenu hidden"><button onclick="chooseGallery()">🖼️ Gallery</button><button onclick="chooseDocument()">📄 Document</button><button onclick="chooseCamera()">📷 Camera</button></div><input id="galleryInput" type="file" accept="image/*,video/*" class="hidden" onchange="pickedAttachment(this)"><input id="documentInput" type="file" accept="*/*" class="hidden" onchange="pickedAttachment(this)"><input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden" onchange="pickedAttachment(this)"><div id="attachmentPreview" class="attachmentPreview hidden"><div id="attachmentPreviewContent"></div><button type="button" class="attachmentPreviewRemove" onclick="clearPendingAttachment()" aria-label="अटैचमेंट हटाएँ">✕</button></div><div class="chatInputBar"><div class="composerPill"><button id="emojiKeyboardToggle" class="composerIcon emojiBtn" title="Emoji खोलें" aria-label="Emoji खोलें" onclick="toggleEmojiPanel()">☺</button><input id="messageInput" placeholder="Message" oninput="typingInput();syncComposer()" onkeydown="if(event.key==='Enter')sendMessage()"><button class="composerIcon attachBtn" title="Attach" onclick="toggleAttachmentMenu()">＋</button></div><button id="composerAction" class="composerSend voice" title="Voice message" onclick="composerAction()"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" style="display:block"><rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div><div id="emojiPanel" class="emojiPanel hidden"><div class="emojiCategoryBar" id="emojiCategoryBar"></div><div class="emojiToneBar" id="emojiToneBar"></div><div class="emojiGrid" id="emojiGrid"></div></div>
 <div id="chatStatus" class="status" style="padding:0 12px"></div>
+</div>
+
+<!-- VIDEO EDITOR -->
+<div id="videoEditor" class="hidden" aria-label="वीडियो एडिटर">
+ <div class="veTop">
+  <button onclick="closeVideoEditor()" title="बंद करें">✕</button>
+  <button onclick="veDownload()" title="Export / HD">⬇</button>
+  <button onclick="veToggleHD()" title="HD">HD</button>
+  <button onclick="veAddSticker()" title="Sticker">☻</button>
+  <button onclick="veFocusText()" title="Text">Aa</button>
+  <button onclick="veFocusText()" title="Edit">✎</button>
+ </div>
+ <div class="veTimeline">
+  <div class="veFilmstrip" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <div class="veRangeRow"><label>शुरू</label><input id="veStart" type="range" min="0" max="1000" value="0" oninput="veRangeChanged('start')"><label>अंत</label><input id="veEnd" type="range" min="1" max="1000" value="1000" oninput="veRangeChanged('end')"></div>
+ </div>
+ <div class="vePreview"><video id="veVideo" playsinline controls></video><div id="veTextOverlay"></div></div>
+ <div class="veInfo">
+  <button id="veOriginalMute" onclick="veToggleOriginal()">🔊 मूल आवाज़</button>
+  <span id="veDuration">वीडियो तैयार हो रहा है…</span>
+  <button onclick="document.getElementById('veMusicInput').click()">♫ Music</button>
+  <span id="veMusicName" class="veMusicName">म्यूजिक नहीं चुना</span>
+  <input id="veMusicInput" type="file" accept="audio/*" hidden onchange="vePickMusic(this)">
+ </div>
+ <div class="veBottom">
+  <div class="veCaption"><span>🖼️</span><input id="veTextInput" placeholder="वीडियो पर टेक्स्ट लिखें..." oninput="document.getElementById('veTextOverlay').textContent=this.value"></div>
+  <div class="veSendRow"><button onclick="closeVideoEditor()">रद्द करें</button><button onclick="veDownload()">✓ वीडियो सेव करें</button></div>
+ </div>
 </div>
 
 <!-- GROUP CREATE MODAL -->
@@ -607,6 +666,8 @@ function toggleAttachmentMenu(){const m=$("attachmentMenu");m.classList.toggle("
 function chooseGallery(){$("attachmentMenu").classList.add("hidden");$("galleryInput").click()}
 function chooseDocument(){$("attachmentMenu").classList.add("hidden");$("documentInput").click()}
 function chooseCamera(){$("attachmentMenu").classList.add("hidden");$("cameraInput").click()}
+let videoEditorURL=null,videoMusicFile=null,videoMusicURL=null,videoTrimStart=0,videoTrimEnd=0,videoOriginalMuted=false,videoHD=true,videoTextSticker="";
+function revokeVideoEditorUrls(){if(videoEditorURL){URL.revokeObjectURL(videoEditorURL);videoEditorURL=null}if(videoMusicURL){URL.revokeObjectURL(videoMusicURL);videoMusicURL=null}}
 async function pickedAttachment(input){
 const file=input.files&&input.files[0];if(!file)return;input.value="";
 if(!currentUser||!activeConversation){alert("पहले किसी चैट को खोलें");return}
@@ -616,16 +677,83 @@ const allowed=isImage||isVideo||["application/pdf","application/msword","applica
 if(!allowed){alert("यह फ़ाइल प्रकार अनुमति प्राप्त नहीं है। फोटो, वीडियो, PDF, DOC, DOCX, TXT या ZIP चुनें।");return}
 pendingAttachment=file;showAttachmentPreview(file);syncComposer();
 }
-function showAttachmentPreview(file){const box=$("attachmentPreview");if(!box)return;box.classList.remove("hidden");box.classList.toggle("videoPreviewCompact",!!file.type&&file.type.startsWith("video/"));const preview=$("attachmentPreviewContent");preview.innerHTML="";const name=document.createElement("div");name.className="attachmentPreviewName";name.textContent=file.name||"अटैचमेंट";preview.appendChild(name);
-if(file.type.startsWith("image/")){const img=document.createElement("img");img.src=URL.createObjectURL(file);img.className="attachmentPreviewMedia";preview.prepend(img)}
-else if(file.type.startsWith("video/")){const v=document.createElement("video");v.src=URL.createObjectURL(file);v.controls=true;v.playsInline=true;v.className="attachmentPreviewMedia";preview.prepend(v)}
-else{const icon=document.createElement("div");icon.textContent="📎";icon.className="attachmentPreviewIcon";preview.prepend(icon)}
+function showAttachmentPreview(file){
+const box=$("attachmentPreview");if(!box)return;box.classList.remove("hidden");box.classList.toggle("videoPreviewCompact",!!file.type&&file.type.startsWith("video/"));
+const preview=$("attachmentPreviewContent");preview.innerHTML="";
+if(file.type.startsWith("image/")){const img=document.createElement("img");img.src=URL.createObjectURL(file);img.className="attachmentPreviewMedia";preview.appendChild(img)}
+else if(file.type.startsWith("video/")){
+ const v=document.createElement("video");v.src=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload="metadata";v.className="attachmentPreviewMedia";preview.appendChild(v);
+ const name=document.createElement("div");name.className="attachmentPreviewName";name.textContent=file.name||"वीडियो";preview.appendChild(name);
+ const edit=document.createElement("button");edit.type="button";edit.className="videoEditOpen";edit.textContent="✎";edit.title="वीडियो एडिट करें";edit.onclick=openVideoEditor;preview.appendChild(edit);
+}else{const name=document.createElement("div");name.className="attachmentPreviewName";name.textContent=file.name||"अटैचमेंट";preview.appendChild(name);const icon=document.createElement("div");icon.textContent="📎";icon.className="attachmentPreviewIcon";preview.prepend(icon)}
 }
-function clearPendingAttachment(){pendingAttachment=null;const box=$("attachmentPreview");if(box){box.classList.add("hidden");box.classList.remove("videoPreviewCompact");$("attachmentPreviewContent").innerHTML=""}syncComposer()}
-async function sendPendingAttachment(){if(!pendingAttachment||!currentUser||!activeConversation)return;const file=pendingAttachment,caption=$("messageInput").value.trim(),conv=activeConversation;const type=file.type||"application/octet-stream",isImage=type.startsWith("image/"),isVideo=type.startsWith("video/");const safeName=(file.name||"attachment").normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-90)||"attachment";const path=conv+"/"+currentUser.id+"/"+Date.now()+"_"+safeName;const action=$("composerAction");if(action)action.disabled=true;sending=true;status("chatStatus","अटैचमेंट भेजा जा रहा है…");
-try{const {error:uploadError}=await sb.storage.from("chat-media").upload(path,file,{upsert:false,contentType:type});if(uploadError)throw uploadError;const kind=isImage?"image":isVideo?"video":"file",payload=JSON.stringify({path,name:file.name||safeName,mime:type,size:file.size,caption});const {error:messageError}=await sb.from("messages").insert({conversation_id:conv,sender_id:currentUser.id,content:payload,message_type:kind});if(messageError){await sb.storage.from("chat-media").remove([path]);throw messageError}
-clearPendingAttachment();$("messageInput").value="";syncComposer();stopTypingNow();await loadMessages({forceBottom:true});scrollBottom(true);status("chatStatus","अटैचमेंट भेज दिया ✓");await getMyChatData();
-}catch(e){console.error("Attachment send:",e);status("chatStatus","अटैचमेंट नहीं भेजा गया: "+(e.message||"Upload error"));alert("अटैचमेंट नहीं भेजा गया:\n"+(e.message||"Upload error"))}finally{sending=false;if(action)action.disabled=false;syncComposer()}}
+function clearPendingAttachment(){pendingAttachment=null;revokeVideoEditorUrls();videoMusicFile=null;const box=$("attachmentPreview");if(box){box.classList.add("hidden");box.classList.remove("videoPreviewCompact");$("attachmentPreviewContent").innerHTML=""}closeVideoEditor();syncComposer()}
+function openVideoEditor(){
+ if(!pendingAttachment||!pendingAttachment.type.startsWith("video/"))return;
+ const modal=$("videoEditor"),video=$("veVideo");revokeVideoEditorUrls();videoEditorURL=URL.createObjectURL(pendingAttachment);
+ video.src=videoEditorURL;video.currentTime=0;videoTrimStart=0;videoTrimEnd=0;videoOriginalMuted=false;videoMusicFile=null;videoTextSticker="";
+ $("veTextInput").value="";$("veTextOverlay").textContent="";$("veMusicName").textContent="म्यूजिक नहीं चुना";$("veOriginalMute").textContent="🔊 मूल आवाज़";$("veStart").value=0;$("veEnd").value=1000;$("veMusicInput").value="";
+ modal.classList.remove("hidden");video.onloadedmetadata=()=>{videoTrimEnd=video.duration||0;$("veDuration").textContent=formatVideoTime(videoTrimEnd)+" · "+(pendingAttachment.size/1024/1024).toFixed(1)+" MB";$("veVideo").muted=false;};video.play().catch(()=>{});
+}
+function closeVideoEditor(){const modal=$("videoEditor");if(modal)modal.classList.add("hidden");const v=$("veVideo");if(v){v.pause();v.removeAttribute("src");v.load()}}
+function formatVideoTime(sec){if(!Number.isFinite(sec))return "0:00";return Math.floor(sec/60)+":"+String(Math.floor(sec%60)).padStart(2,"0")}
+function veRangeChanged(which){
+ const v=$("veVideo"),duration=v.duration||0;if(!duration)return;
+ let a=Number($("veStart").value)/1000*duration,b=Number($("veEnd").value)/1000*duration;
+ if(b-a<0.5){if(which==="start"){a=Math.max(0,b-0.5);$("veStart").value=Math.round(a/duration*1000)}else{b=Math.min(duration,a+0.5);$("veEnd").value=Math.round(b/duration*1000)}}
+ videoTrimStart=a;videoTrimEnd=b;if(v.currentTime<a||v.currentTime>b)v.currentTime=a;
+ $("veDuration").textContent=formatVideoTime(a)+" – "+formatVideoTime(b)+" · "+formatVideoTime(b-a);
+}
+function veToggleOriginal(){videoOriginalMuted=!videoOriginalMuted;$("veVideo").muted=videoOriginalMuted;$("veOriginalMute").textContent=videoOriginalMuted?"🔇 मूल आवाज़ बंद":"🔊 मूल आवाज़"}
+function veToggleHD(){videoHD=!videoHD;const b=document.querySelector("#videoEditor .veTop button:nth-child(3)");b.textContent=videoHD?"HD":"SD"}
+function vePickMusic(input){const file=input.files?.[0];if(!file)return;if(!file.type.startsWith("audio/")){alert("कृपया ऑडियो फाइल चुनें");return}if(videoMusicURL)URL.revokeObjectURL(videoMusicURL);videoMusicFile=file;videoMusicURL=URL.createObjectURL(file);$("veMusicName").textContent=file.name; if(!videoOriginalMuted)veToggleOriginal(); }
+function veFocusText(){$("veTextInput").focus()}
+function veAddSticker(){const sticker=prompt("स्टिकर या Emoji लिखें:","✨");if(sticker!==null){videoTextSticker=sticker;$("veTextOverlay").textContent=($("veTextInput").value+" "+sticker).trim()}}
+async function veDownload(){
+ const video=$("veVideo");if(!pendingAttachment||!video.duration)return;
+ if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){alert("इस डिवाइस के WebView में वीडियो Export सुविधा उपलब्ध नहीं है। आप बिना एडिट किए मूल वीडियो भेज सकते हैं।");return}
+ const start=videoTrimStart||0,end=videoTrimEnd||video.duration;if(end-start<0.5){alert("वीडियो की अवधि कम से कम आधा सेकंड रखें");return}
+ const canvas=document.createElement("canvas"),scale=videoHD?1:0.75;
+ canvas.width=Math.max(2,Math.round((video.videoWidth||720)*scale));canvas.height=Math.max(2,Math.round((video.videoHeight||1280)*scale));
+ const ctx=canvas.getContext("2d"),stream=canvas.captureStream(30),chunks=[];
+ let audioCtx=null,videoSource=null,musicEl=null,musicSource=null,raf=0,recorder=null;
+ try{
+  audioCtx=new (window.AudioContext||window.webkitAudioContext)();await audioCtx.resume();
+  const destination=audioCtx.createMediaStreamDestination();
+  videoSource=audioCtx.createMediaElementSource(video);const originalGain=audioCtx.createGain();originalGain.gain.value=videoOriginalMuted?0:1;videoSource.connect(originalGain);originalGain.connect(destination);
+  if(videoMusicURL){musicEl=new Audio(videoMusicURL);musicEl.loop=true;musicEl.preload="auto";musicSource=audioCtx.createMediaElementSource(musicEl);const musicGain=audioCtx.createGain();musicGain.gain.value=0.9;musicSource.connect(musicGain);musicGain.connect(destination)}
+  destination.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")?"video/webm;codecs=vp9,opus":MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")?"video/webm;codecs=vp8,opus":"video/webm";
+  recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:videoHD?4500000:1800000,audioBitsPerSecond:128000});
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const done=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(new Error("वीडियो रिकॉर्ड नहीं हो पाया"))});
+  $("veDuration").textContent="वीडियो Export हो रहा है…";
+  video.pause();video.currentTime=start;await new Promise(resolve=>{if(Math.abs(video.currentTime-start)<0.08)resolve();else video.onseeked=resolve});
+  const draw=()=>{ctx.fillStyle="#000";ctx.fillRect(0,0,canvas.width,canvas.height);const vw=video.videoWidth||canvas.width,vh=video.videoHeight||canvas.height,ratio=Math.min(canvas.width/vw,canvas.height/vh),w=vw*ratio,h=vh*ratio;ctx.drawImage(video,(canvas.width-w)/2,(canvas.height-h)/2,w,h);const txt=($("veTextInput").value+" "+videoTextSticker).trim();if(txt){ctx.font="bold "+Math.max(26,Math.round(canvas.width*0.045))+"px Arial";ctx.textAlign="center";ctx.lineWidth=5;ctx.strokeStyle="#000";ctx.fillStyle="#fff";const lines=txt.split("\n").slice(0,3);lines.forEach((line,i)=>{const y=canvas.height*.82+i*canvas.width*.055;ctx.strokeText(line,canvas.width/2,y);ctx.fillText(line,canvas.width/2,y)})}if(!video.paused&&!video.ended)raf=requestAnimationFrame(draw)};
+  recorder.start(250);if(musicEl)await musicEl.play().catch(()=>{});await video.play();draw();
+  const stopTimer=setInterval(()=>{if(video.currentTime>=end||video.ended){clearInterval(stopTimer);video.pause();if(musicEl)musicEl.pause();cancelAnimationFrame(raf);if(recorder.state!=="inactive")recorder.stop()}},60);
+  await done;clearInterval(stopTimer);const blob=new Blob(chunks,{type:mime});if(blob.size<1000)throw new Error("Export फाइल खाली बनी");
+  const ext="webm";const edited=new File([blob],(pendingAttachment.name||"video").replace(/\.[^.]+$/,"")+"_edited."+ext,{type:"video/webm",lastModified:Date.now()});
+  pendingAttachment=edited;showAttachmentPreview(edited);closeVideoEditor();revokeVideoEditorUrls();videoMusicFile=null;videoMusicURL=null;status("chatStatus","एडिटेड वीडियो तैयार है। भेजने के लिए Send दबाएँ।");syncComposer();
+ }catch(e){console.error("Video export",e);alert("वीडियो Export नहीं हो पाया: "+(e.message||"इस WebView में सुविधा समर्थित नहीं है"))}
+ finally{cancelAnimationFrame(raf);try{stream.getTracks().forEach(t=>t.stop());if(audioCtx)await audioCtx.close()}catch(e){}}
+}
+async function sendPendingAttachment(){
+ if(!pendingAttachment||!currentUser||!activeConversation)return;
+ const file=pendingAttachment,caption=$("messageInput").value.trim(),conv=activeConversation;
+ const type=file.type||"application/octet-stream",isImage=type.startsWith("image/"),isVideo=type.startsWith("video/");
+ const safeName=(file.name||"attachment").normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-90)||"attachment";
+ const path=conv+"/"+currentUser.id+"/"+Date.now()+"_"+safeName,action=$("composerAction");
+ if(action)action.disabled=true;sending=true;status("chatStatus","अटैचमेंट भेजा जा रहा है…");
+ try{
+  const {error:uploadError}=await sb.storage.from("chat-media").upload(path,file,{upsert:false,contentType:type});if(uploadError)throw uploadError;
+  const kind=isImage?"image":isVideo?"video":"file",payload=JSON.stringify({path,name:file.name||safeName,mime:type,size:file.size,caption});
+  const {error:messageError}=await sb.from("messages").insert({conversation_id:conv,sender_id:currentUser.id,content:payload,message_type:kind});
+  if(messageError){await sb.storage.from("chat-media").remove([path]);throw messageError}
+  clearPendingAttachment();$("messageInput").value="";syncComposer();stopTypingNow();await loadMessages({forceBottom:true});scrollBottom(true);status("chatStatus","अटैचमेंट भेज दिया ✓");await getMyChatData();
+ }catch(e){console.error("Attachment send:",e);status("chatStatus","अटैचमेंट नहीं भेजा गया: "+(e.message||"Upload error"));alert("अटैचमेंट नहीं भेजा गया:\n"+(e.message||"Upload error"))}
+ finally{sending=false;if(action)action.disabled=false;syncComposer()}
+}
 function chatExport(){const name=activeGroup?($("chatName").textContent||"Group"):($("chatName").textContent||"Chat"),msgs=[...document.querySelectorAll("#chatMessages .msg")].map(n=>{const node=n.querySelector(".msgContent"),content=node?.querySelector("video")?"🎥 वीडियो":node?.querySelector("img")?"🖼️ फोटो":node?.querySelector("a")?"📎 दस्तावेज़":node?.textContent||"",time=n.querySelector(".msgTime")?.dataset.created||"";return `${new Date(time).toLocaleString()} | ${n.classList.contains("mine")?"आप":"दूसरा"}: ${content}`}).join("\n");const blob=new Blob([`Chat With Me Export\n${name}\n\n${msgs}`],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`chat-export-${Date.now()}.txt`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);alert("Loaded messages का text export डाउनलोड शुरू हुआ।")}
 function chatShortcut(){const title=$("chatName").textContent||"Chat With Me";if("share" in navigator){navigator.share({title,text:"Chat shortcut: "+title,url:location.href}).catch(()=>{})}else alert("इस browser में shortcut सुविधा उपलब्ध नहीं है। Chrome में browser menu → Add to Home screen इस्तेमाल करें।")}
 function chatAddToList(){closeQuickMenu();const choice=prompt("इस चैट को किस list में जोड़ें?\n1 Personal\n2 Work\n3 Favorites\n4 Private", "1");const map={"1":"personal","2":"work","3":"favorites","4":"private"};if(!map[choice])return;const all=getChatMeta(),entry=normalizedMeta(all[activeConversation]);if(!entry.categories.includes(map[choice]))entry.categories.push(map[choice]);all[activeConversation]=entry;saveChatMeta(all);if(map[choice]==="private"&&!localStorage.getItem(PRIVATE_PIN_KEY)){openPrivatePinSetup();return}alert("List में जोड़ दिया (स्थानीय श्रेणी)।")}
