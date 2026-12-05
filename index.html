@@ -267,6 +267,21 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
  #chatPage .chatInputBar.video-pending #composerAction{width:58px!important;height:58px!important;flex-basis:58px!important}
 }
 
+
+
+/* v1.6.8: received video playback uses immersive fullscreen; play icon only while paused */
+.videoInlineWrap{cursor:pointer;touch-action:manipulation}
+.videoInlineWrap.is-playing .videoPlay{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+.videoInlineWrap:not(.is-playing) .videoPlay{opacity:1;visibility:visible;pointer-events:auto}
+.videoInlineWrap:fullscreen,.videoInlineWrap:-webkit-full-screen{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;background:#000!important;display:flex!important;align-items:center!important;justify-content:center!important;border-radius:0!important;overflow:hidden!important}
+.videoInlineWrap:fullscreen video,.videoInlineWrap:-webkit-full-screen video{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;object-fit:contain!important;border-radius:0!important}
+.videoInlineWrap:fullscreen .videoOverlayControls,.videoInlineWrap:-webkit-full-screen .videoOverlayControls{position:absolute!important;inset:0!important}
+.videoInlineWrap:fullscreen .videoPlay,.videoInlineWrap:-webkit-full-screen .videoPlay{width:48px;height:48px;font-size:22px}
+.chatHeader{overflow:visible!important;gap:7px!important;min-height:58px!important;height:58px!important;padding:5px 8px!important}
+.chatHeader #chatAvatar{width:44px!important;height:44px!important;flex:0 0 44px!important;position:relative!important;margin:0!important;align-self:center!important}
+.chatHeader .iconBtn[title="Voice Call"]{background:#e8f5ee!important;color:#16834b!important}
+.chatHeader .iconBtn[title="Video Call"]{background:#fff0df!important;color:#c45c0b!important}
+
 </style>
 <!-- Version 1.6.5: compact gallery video preview restores no long background bar; preserve prior preview + realtime behavior -->
 <!-- Version 1.5.8: hide attachment storage paths from chat list previews -->
@@ -426,32 +441,34 @@ async function logout(){stopTypingNow();if(typingChannel)await sb.removeChannel(
 /* DATA */
 async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile}
 async function getMyChatData(){
-myChats=[];
-const {data:members,error:mErr}=await sb.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
-if(mErr)throw mErr;
-const ids=[...new Set((members||[]).map(x=>x.conversation_id))];
-if(!ids.length)return;
-const {data:convs,error:cErr}=await sb.from("conversations").select("*").in("id",ids);
-if(cErr)throw cErr;
-const peerSeen=new Set();
-for(const conv of convs||[]){
-const {data:allMembers,error:amErr}=await sb.from("conversation_members").select("user_id,role").eq("conversation_id",conv.id);
-if(amErr)continue;
-const people=allMembers||[];
-const {data:latest}=await sb.from("messages").select("*").eq("conversation_id",conv.id).order("created_at",{ascending:false}).limit(1);
-if(conv.is_group){
-const memberProfiles=people.map(m=>profiles.find(p=>p.id===m.user_id)).filter(Boolean);
-myChats.push({conversation:conv,isGroup:true,members:people,memberProfiles,lastMessage:latest?.[0]||null});
-continue;
-}
-const otherId=people.map(x=>x.user_id).find(id=>id!==currentUser.id);
-if(!otherId||peerSeen.has(otherId))continue;
-const peer=profiles.find(p=>p.id===otherId);
-if(!peer)continue;
-peerSeen.add(otherId);
-myChats.push({conversation:conv,peer,isGroup:false,lastMessage:latest?.[0]||null});
-}
-myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
+ myChats=[];
+ const {data:members,error:mErr}=await sb.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
+ if(mErr)throw mErr;
+ const ids=[...new Set((members||[]).map(x=>x.conversation_id))];
+ if(!ids.length)return;
+ const [{data:convs,error:cErr},{data:allMembers,error:amErr},{data:allMessages,error:msgErr}]=await Promise.all([
+  sb.from("conversations").select("*").in("id",ids),
+  sb.from("conversation_members").select("conversation_id,user_id,role").in("conversation_id",ids),
+  sb.from("messages").select("*").in("conversation_id",ids).order("created_at",{ascending:false})
+ ]);
+ if(cErr)throw cErr;if(amErr)throw amErr;if(msgErr)throw msgErr;
+ const memberMap=new Map(),latestMap=new Map();
+ for(const m of allMembers||[]){if(!memberMap.has(m.conversation_id))memberMap.set(m.conversation_id,[]);memberMap.get(m.conversation_id).push(m)}
+ for(const m of allMessages||[])if(!latestMap.has(m.conversation_id))latestMap.set(m.conversation_id,m);
+ const peerSeen=new Set();
+ for(const conv of convs||[]){
+  const people=memberMap.get(conv.id)||[],latest=latestMap.get(conv.id)||null;
+  if(conv.is_group){
+   const memberProfiles=people.map(m=>profiles.find(p=>p.id===m.user_id)).filter(Boolean);
+   myChats.push({conversation:conv,isGroup:true,members:people,memberProfiles,lastMessage:latest});
+   continue;
+  }
+  const otherId=people.map(x=>x.user_id).find(id=>id!==currentUser.id);
+  if(!otherId||peerSeen.has(otherId))continue;
+  const peer=profiles.find(p=>p.id===otherId);if(!peer)continue;
+  peerSeen.add(otherId);myChats.push({conversation:conv,peer,isGroup:false,lastMessage:latest});
+ }
+ myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
 }
 async function loadHome(){if(!currentUser)return;showPage("homePage");status("homeStatus","डेटा लोड हो रहा है...");try{await getProfiles();startPresence();startReceiptRealtime();await loadPresence();await getMyChatData();await loadStatuses();status("homeStatus","");renderCurrentTab();if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}subscribeHomeRealtime()}catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}}
 
@@ -731,7 +748,19 @@ async function hydrateAttachment(m,div){
   if(m.message_type==="image"){
    const img=document.createElement("img");img.src=url;img.alt=d.name||"Chat image";img.loading="lazy";img.style.cssText="display:block;max-width:min(240px,65vw);max-height:320px;border-radius:12px;object-fit:contain";img.onclick=()=>window.open(url,"_blank","noopener");body.appendChild(img);
   }else if(m.message_type==="video"){
-   const wrap=document.createElement("div");wrap.className="videoInlineWrap";const video=document.createElement("video");video.src=url;video.controls=false;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:auto;height:auto;max-width:min(250px,68vw);max-height:280px;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:10px";video.addEventListener("loadedmetadata",()=>{if(video.videoWidth&&video.videoHeight){video.style.aspectRatio=video.videoWidth+" / "+video.videoHeight;video.style.height="auto";}const area=$("chatMessages");if(area&&isChatNearBottom(area,260))requestAnimationFrame(()=>scrollBottom(false));});const controls=document.createElement("div");controls.className="videoOverlayControls";const play=document.createElement("button");play.className="videoPlay";play.textContent="▶";play.title="चलाएँ / रोकें";play.onclick=e=>{e.stopPropagation();if(video.paused){video.play().catch(()=>{});play.textContent="❚❚";}else{video.pause();play.textContent="▶";}};video.addEventListener("play",()=>play.textContent="❚❚");video.addEventListener("pause",()=>play.textContent="▶");const mute=document.createElement("button");mute.className="videoMute";mute.textContent="🔊";mute.title="आवाज़ बंद / चालू";mute.onclick=e=>{e.stopPropagation();video.muted=!video.muted;mute.textContent=video.muted?"🔇":"🔊";};const full=document.createElement("button");full.className="videoFullscreen";full.textContent="⛶";full.title="पूरा स्क्रीन";full.onclick=e=>{e.stopPropagation();try{if(wrap.requestFullscreen){wrap.requestFullscreen().catch(()=>{if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();});}else if(video.webkitEnterFullscreen){video.webkitEnterFullscreen();}}catch(err){console.warn("Fullscreen unavailable",err)}};controls.append(play,mute,full);wrap.append(video,controls);video.onclick=e=>{e.stopPropagation();if(video.paused){video.play().catch(()=>{});}else video.pause();};body.appendChild(wrap);
+    const wrap=document.createElement("div");wrap.className="videoInlineWrap";const video=document.createElement("video");video.src=url;video.controls=false;video.playsInline=true;video.preload="metadata";video.style.cssText="display:block;width:auto;height:auto;max-width:min(250px,68vw);max-height:280px;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:10px";
+    video.addEventListener("loadedmetadata",()=>{if(video.videoWidth&&video.videoHeight){video.style.aspectRatio=video.videoWidth+" / "+video.videoHeight;video.style.height="auto";}const area=$("chatMessages");if(area&&isChatNearBottom(area,260))requestAnimationFrame(()=>scrollBottom(false));});
+    const controls=document.createElement("div");controls.className="videoOverlayControls";
+    const play=document.createElement("button");play.className="videoPlay";play.textContent="▶";play.title="चलाएँ";
+    const enterFull=()=>{try{if(document.fullscreenElement===wrap)return;if(wrap.requestFullscreen){const p=wrap.requestFullscreen();if(p?.catch)p.catch(()=>{if(video.webkitEnterFullscreen)video.webkitEnterFullscreen()});}else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();}catch(err){console.warn("Fullscreen unavailable",err)}};
+    const syncVideoState=()=>{const playing=!video.paused&&!video.ended;wrap.classList.toggle("is-playing",playing);play.textContent=playing?"▶":"▶";play.title=playing?"वीडियो रोकने के लिए वीडियो पर टैप करें":"चलाएँ";};
+    play.onclick=e=>{e.stopPropagation();if(video.paused){enterFull();video.play().catch(err=>console.warn("Video play failed",err));}else video.pause();};
+    video.addEventListener("play",syncVideoState);video.addEventListener("pause",syncVideoState);video.addEventListener("ended",syncVideoState);
+    const mute=document.createElement("button");mute.className="videoMute";mute.textContent="🔊";mute.title="आवाज़ बंद / चालू";mute.onclick=e=>{e.stopPropagation();video.muted=!video.muted;mute.textContent=video.muted?"🔇":"🔊";};
+    const full=document.createElement("button");full.className="videoFullscreen";full.textContent="⛶";full.title="पूरा स्क्रीन";full.onclick=e=>{e.stopPropagation();enterFull()};
+    controls.append(play,mute,full);wrap.append(video,controls);
+    video.onclick=e=>{e.stopPropagation();if(video.paused){enterFull();video.play().catch(err=>console.warn("Video play failed",err));}else video.pause();};
+    body.appendChild(wrap);
   }else{
    const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";a.textContent="📄 "+(d.name||"दस्तावेज़ खोलें");a.style.cssText="color:inherit;text-decoration:underline;overflow-wrap:anywhere";body.appendChild(a);
   }
