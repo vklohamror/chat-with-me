@@ -407,7 +407,7 @@ let currentUser=null,profiles=[],myChats=[],currentTab="chats",activeChat=null,a
 let chatFilter="all";const CHAT_META_KEY="cwmChatMetaV1";function getChatMeta(){try{return JSON.parse(localStorage.getItem(CHAT_META_KEY)||"{}")}catch(e){return {}}}function saveChatMeta(meta){localStorage.setItem(CHAT_META_KEY,JSON.stringify(meta))}function chatMetaFor(chat){const key=chat.conversation.id;const meta=getChatMeta();return meta[key]||{category:"personal",favorite:false}}
 let presenceChannel=null,presenceHeartbeat=null,presenceCache={};
 let receiptCache={},receiptChannel=null,deliveryChannel=null;
-let typingChannel=null,typingDebounce=null,typingHideTimer=null,chatPollTimer=null,homeRefreshTimer=null;let pendingAttachment=null;let renderedMessageData=new Map();let messageReloadTimer=null;let homeRealtimeChannel=null;
+let typingChannel=null,typingDebounce=null,typingHideTimer=null,chatPollTimer=null,homeRefreshTimer=null;let pendingAttachment=null;let renderedMessageData=new Map();let messageReloadTimer=null;let homeRealtimeChannel=null,homeListRefreshTimer=null,homeListRefreshBusy=false,homeListRefreshQueued=false;
 let activeGroup=false,activeGroupMembers=[],groupChoiceIds=new Set(),groupInfoData=null;
 let chatOriginTab="chats",mobileBackReady=false;
 const TYPING_DELAY=4000,TYPING_FRESH=5000,PRESENCE_INTERVAL=30000,PRESENCE_TIMEOUT=75000;
@@ -436,7 +436,7 @@ window.addEventListener("pagehide",()=>{if(currentUser)markOffline()});
 function toggleAuth(){isSignup=!isSignup;$("authTitle").textContent=isSignup?"नया अकाउंट बनाएँ":"Login करें";$("authBtn").textContent=isSignup?"Signup करें":"Login करें";$("nameBox").classList.toggle("hidden",!isSignup);$("toggleText").textContent=isSignup?"पहले से अकाउंट है?":"नया अकाउंट बनाना है?";$("toggleBtn").textContent=isSignup?"Login करें":"Signup करें";status("authStatus","")}
 async function handleAuth(){const email=$("emailInput").value.trim(),password=$("passwordInput").value,name=$("nameInput").value.trim();if(!email||!password){status("authStatus","Email और Password भरें");return}if(isSignup&&!name){status("authStatus","अपना नाम लिखें");return}$("authBtn").disabled=true;status("authStatus","कृपया प्रतीक्षा करें...");try{if(isSignup){const {data,error}=await sb.auth.signUp({email,password,options:{data:{name,full_name:name}}});if(error)throw error;if(data.session){currentUser=data.user;await ensureProfile(name);await loadHome()}else{status("authStatus","अकाउंट बन गया। अब Login करें।");isSignup=false;toggleAuth()}}else{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;currentUser=data.user;await ensureProfile(currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"");await loadHome()}}catch(e){status("authStatus","त्रुटि: "+e.message)}finally{$("authBtn").disabled=false}}
 async function ensureProfile(name){if(!currentUser)return;const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();if(error)throw error;if(data){currentProfile=data;if(!data.full_name&&name)await sb.from("profiles").update({full_name:name}).eq("id",currentUser.id)}else currentProfile=null}
-async function logout(){stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
+async function logout(){if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}homeListRefreshBusy=false;homeListRefreshQueued=false;stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
 
 /* DATA */
 async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile}
@@ -830,7 +830,40 @@ messageChannel=sb.channel("chat-"+conv).on("postgres_changes",{event:"*",schema:
  }
 }).subscribe(status=>{if(status==="SUBSCRIBED")console.info("Chat realtime connected",conv);else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.warn("Chat realtime connection issue",status,conv)});
 }
-function subscribeHomeRealtime(){if(homeRealtimeChannel){sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}if(!currentUser)return;homeRealtimeChannel=sb.channel("home-messages-"+currentUser.id).on("postgres_changes",{event:"*",schema:"public",table:"messages"},async payload=>{const m=payload.new||payload.old;if(!m?.conversation_id)return;const {data:member}=await sb.from("conversation_members").select("conversation_id").eq("conversation_id",m.conversation_id).eq("user_id",currentUser.id).maybeSingle();if(member){await getMyChatData();if(!$("chatPage").classList.contains("hidden"))return;renderCurrentTab()}}).subscribe()}
+function scheduleHomeListRefresh(reason="realtime"){
+ if(!currentUser)return;
+ if(homeListRefreshTimer)clearTimeout(homeListRefreshTimer);
+ homeListRefreshTimer=setTimeout(async()=>{
+  homeListRefreshTimer=null;
+  if(homeListRefreshBusy){homeListRefreshQueued=true;return;}
+  homeListRefreshBusy=true;
+  try{
+   await getMyChatData();
+   // Keep the open conversation untouched; update the list as soon as Home is visible.
+   if($("chatPage").classList.contains("hidden")&&$("homePage").classList.contains("hidden")===false)renderCurrentTab();
+  }catch(e){console.warn("Realtime chat-list refresh failed:",reason,e.message||e)}
+  finally{homeListRefreshBusy=false;if(homeListRefreshQueued){homeListRefreshQueued=false;scheduleHomeListRefresh("queued")}}
+ },220);
+}
+function subscribeHomeRealtime(){
+ if(homeRealtimeChannel){sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}
+ if(!currentUser)return;
+ const uid=currentUser.id;
+ homeRealtimeChannel=sb.channel("home-live-"+uid)
+  .on("postgres_changes",{event:"INSERT",schema:"public",table:"conversation_members",filter:"user_id=eq."+uid},payload=>{
+   if(payload.new?.conversation_id)scheduleHomeListRefresh("new conversation membership");
+  })
+  .on("postgres_changes",{event:"DELETE",schema:"public",table:"conversation_members",filter:"user_id=eq."+uid},()=>scheduleHomeListRefresh("conversation membership removed"))
+  .on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},async payload=>{
+   const m=payload.new;if(!m?.conversation_id)return;
+   const {data:member,error}=await sb.from("conversation_members").select("conversation_id").eq("conversation_id",m.conversation_id).eq("user_id",uid).maybeSingle();
+   if(!error&&member)scheduleHomeListRefresh("new message");
+  })
+  .on("postgres_changes",{event:"UPDATE",schema:"public",table:"messages"},payload=>{
+   const m=payload.new;if(m?.conversation_id)scheduleHomeListRefresh("message updated");
+  })
+  .subscribe(state=>{if(state==="SUBSCRIBED")console.info("Home realtime connected",uid);else if(state==="CHANNEL_ERROR"||state==="TIMED_OUT")console.warn("Home realtime connection issue",state)});
+}
 
 async function sendMessage(){
 if(sending)return;if(pendingAttachment){await sendPendingAttachment();return}const text=$("messageInput").value.trim();if(!text||!activeConversation)return;stopTypingNow();sending=true;$("messageInput").value="";syncComposer();$("emojiPanel").classList.add("hidden");status("chatStatus","भेज रहे हैं...");
