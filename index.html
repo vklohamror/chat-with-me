@@ -269,6 +269,15 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 
 
 
+
+/* v1.6.10: fullscreen video keeps an in-player back control visible */
+.videoExitFullscreen{position:absolute;left:10px;top:10px;z-index:8;display:none!important;width:42px!important;height:42px!important;border-radius:50%!important;background:#0009!important;color:#fff!important;font-size:26px!important;line-height:1!important}
+.videoInlineWrap:fullscreen .videoExitFullscreen,.videoInlineWrap:-webkit-full-screen .videoExitFullscreen{display:grid!important;place-items:center!important}
+.videoInlineWrap:fullscreen .videoOverlayControls,.videoInlineWrap:-webkit-full-screen .videoOverlayControls{pointer-events:none!important}
+.videoInlineWrap:fullscreen .videoOverlayControls button,.videoInlineWrap:-webkit-full-screen .videoOverlayControls button{pointer-events:auto!important}
+.videoInlineWrap:fullscreen.is-playing .videoExitFullscreen,.videoInlineWrap:-webkit-full-screen.is-playing .videoExitFullscreen{opacity:.9!important;visibility:visible!important}
+.videoInlineWrap:fullscreen:not(.is-playing) .videoExitFullscreen,.videoInlineWrap:-webkit-full-screen:not(.is-playing) .videoExitFullscreen{opacity:1!important;visibility:visible!important}
+
 /* v1.6.8: received video playback uses immersive fullscreen; play icon only while paused */
 .videoInlineWrap{cursor:pointer;touch-action:manipulation}
 .videoInlineWrap.is-playing .videoPlay{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
@@ -436,7 +445,7 @@ window.addEventListener("pagehide",()=>{if(currentUser)markOffline()});
 function toggleAuth(){isSignup=!isSignup;$("authTitle").textContent=isSignup?"नया अकाउंट बनाएँ":"Login करें";$("authBtn").textContent=isSignup?"Signup करें":"Login करें";$("nameBox").classList.toggle("hidden",!isSignup);$("toggleText").textContent=isSignup?"पहले से अकाउंट है?":"नया अकाउंट बनाना है?";$("toggleBtn").textContent=isSignup?"Login करें":"Signup करें";status("authStatus","")}
 async function handleAuth(){const email=$("emailInput").value.trim(),password=$("passwordInput").value,name=$("nameInput").value.trim();if(!email||!password){status("authStatus","Email और Password भरें");return}if(isSignup&&!name){status("authStatus","अपना नाम लिखें");return}$("authBtn").disabled=true;status("authStatus","कृपया प्रतीक्षा करें...");try{if(isSignup){const {data,error}=await sb.auth.signUp({email,password,options:{data:{name,full_name:name}}});if(error)throw error;if(data.session){currentUser=data.user;await ensureProfile(name);await loadHome()}else{status("authStatus","अकाउंट बन गया। अब Login करें।");isSignup=false;toggleAuth()}}else{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;currentUser=data.user;await ensureProfile(currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"");await loadHome()}}catch(e){status("authStatus","त्रुटि: "+e.message)}finally{$("authBtn").disabled=false}}
 async function ensureProfile(name){if(!currentUser)return;const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();if(error)throw error;if(data){currentProfile=data;if(!data.full_name&&name)await sb.from("profiles").update({full_name:name}).eq("id",currentUser.id)}else currentProfile=null}
-async function logout(){if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}homeListRefreshBusy=false;homeListRefreshQueued=false;stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
+async function logout(){if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}if(homeRealtimeChannel){await sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}homeListRefreshBusy=false;homeListRefreshQueued=false;stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
 
 /* DATA */
 async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile}
@@ -449,7 +458,7 @@ async function getMyChatData(){
  const [{data:convs,error:cErr},{data:allMembers,error:amErr},{data:allMessages,error:msgErr}]=await Promise.all([
   sb.from("conversations").select("*").in("id",ids),
   sb.from("conversation_members").select("conversation_id,user_id,role").in("conversation_id",ids),
-  sb.from("messages").select("*").in("conversation_id",ids).order("created_at",{ascending:false})
+  sb.from("messages").select("*").in("conversation_id",ids).order("created_at",{ascending:false}).limit(Math.min(Math.max(ids.length*5,100),500))
  ]);
  if(cErr)throw cErr;if(amErr)throw amErr;if(msgErr)throw msgErr;
  const memberMap=new Map(),latestMap=new Map();
@@ -470,7 +479,7 @@ async function getMyChatData(){
  }
  myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
 }
-async function loadHome(){if(!currentUser)return;showPage("homePage");status("homeStatus","डेटा लोड हो रहा है...");try{await getProfiles();startPresence();startReceiptRealtime();await loadPresence();await getMyChatData();await loadStatuses();status("homeStatus","");renderCurrentTab();if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}subscribeHomeRealtime()}catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}}
+async function loadHome(){if(!currentUser)return;showPage("homePage");status("homeStatus","डेटा लोड हो रहा है...");try{await getProfiles();startPresence();startReceiptRealtime();await Promise.all([loadPresence(),getMyChatData(),loadStatuses()]);status("homeStatus","");renderCurrentTab();if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}subscribeHomeRealtime();startHomeListFallback()}catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}}
 
 /* TABS */
 function showTab(tab,fromBack=false){
@@ -503,7 +512,6 @@ function getChatListForFilter(){const q=($("searchInput")?.value||"").trim().toL
  if(chatFilter==="personal"&&!m.categories.includes("personal"))return false;
  if(chatFilter==="work"&&!m.categories.includes("work"))return false;
  if(chatFilter==="favorites"&&!m.categories.includes("favorites"))return false;
- if(chatFilter==="all"&&!c.isGroup&&!c.lastMessage)return false;
  const name=c.isGroup?(c.conversation.title||"Group"):displayName(c.peer),user=c.isGroup?"":(c.peer.username||"");
  return !q||name.toLowerCase().includes(q)||user.toLowerCase().includes(q);
 }).sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0))}
@@ -753,12 +761,16 @@ async function hydrateAttachment(m,div){
     const controls=document.createElement("div");controls.className="videoOverlayControls";
     const play=document.createElement("button");play.className="videoPlay";play.textContent="▶";play.title="चलाएँ";
     const enterFull=()=>{try{if(document.fullscreenElement===wrap)return;if(wrap.requestFullscreen){const p=wrap.requestFullscreen();if(p?.catch)p.catch(()=>{if(video.webkitEnterFullscreen)video.webkitEnterFullscreen()});}else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();}catch(err){console.warn("Fullscreen unavailable",err)}};
-    const syncVideoState=()=>{const playing=!video.paused&&!video.ended;wrap.classList.toggle("is-playing",playing);play.textContent=playing?"▶":"▶";play.title=playing?"वीडियो रोकने के लिए वीडियो पर टैप करें":"चलाएँ";};
+    const syncVideoState=()=>{const playing=!video.paused&&!video.ended;wrap.classList.toggle("is-playing",playing);play.textContent="▶";play.title=playing?"वीडियो रोकने के लिए टैप करें":"चलाएँ";};
     play.onclick=e=>{e.stopPropagation();if(video.paused){enterFull();video.play().catch(err=>console.warn("Video play failed",err));}else video.pause();};
     video.addEventListener("play",syncVideoState);video.addEventListener("pause",syncVideoState);video.addEventListener("ended",syncVideoState);
     const mute=document.createElement("button");mute.className="videoMute";mute.textContent="🔊";mute.title="आवाज़ बंद / चालू";mute.onclick=e=>{e.stopPropagation();video.muted=!video.muted;mute.textContent=video.muted?"🔇":"🔊";};
     const full=document.createElement("button");full.className="videoFullscreen";full.textContent="⛶";full.title="पूरा स्क्रीन";full.onclick=e=>{e.stopPropagation();enterFull()};
-    controls.append(play,mute,full);wrap.append(video,controls);
+    const exitFull=document.createElement("button");exitFull.className="videoExitFullscreen";exitFull.textContent="‹";exitFull.title="फुल स्क्रीन बंद करें";exitFull.setAttribute("aria-label","फुल स्क्रीन बंद करें");exitFull.onclick=e=>{e.stopPropagation();if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});}else if(video.webkitExitFullscreen){video.webkitExitFullscreen();}else{video.pause();}};
+    controls.append(play,mute,full,exitFull);wrap.append(video,controls);
+    const syncFullscreenState=()=>wrap.classList.toggle("is-fullscreen",document.fullscreenElement===wrap);
+    document.addEventListener("fullscreenchange",syncFullscreenState);
+    document.addEventListener("webkitfullscreenchange",syncFullscreenState);
     video.onclick=e=>{e.stopPropagation();if(video.paused){enterFull();video.play().catch(err=>console.warn("Video play failed",err));}else video.pause();};
     body.appendChild(wrap);
   }else{
@@ -798,7 +810,7 @@ const {data,error}=await sb.from("message_receipts").select("id,read_at,delivere
 if(error){console.warn("Read lookup:",error.message);return}
 if(data&&!data.read_at){const {error:updateError}=await sb.from("message_receipts").update({read_at:now}).eq("id",data.id);if(updateError)console.warn("Read update:",updateError.message)}
 }
-function refreshMessageTicks(messageId){const el=document.querySelector(`[data-message-id="${messageId}"]`);if(!el)return;const r=receiptCache[messageId];let html='<span class="msgTicks sent">✓</span>';if(r?.read_at)html='<span class="msgTicks read">✓✓</span>';else if(r?.delivered_at)html='<span class="msgTicks delivered">✓✓</span>';const time=el.querySelector(".msgTime");if(time){time.innerHTML=escapeHTML(timeText(time.dataset.created))+" "+html}}
+function refreshMessageTicks(messageId){const el=document.querySelector(`[data-message-id="${messageId}"]`);if(!el||!el.classList.contains("mine"))return;const r=receiptCache[messageId];let html='<span class="msgTicks sent">✓</span>';if(r?.read_at)html='<span class="msgTicks read">✓✓</span>';else if(r?.delivered_at)html='<span class="msgTicks delivered">✓✓</span>';const time=el.querySelector(".msgTime");if(time){time.innerHTML=escapeHTML(timeText(time.dataset.created))+" "+html}}
 async function loadMessages(options={}){
 if(!activeConversation)return;const conv=activeConversation,el=$("chatMessages"),initial=!renderedMessageData.size,wasNearBottom=isChatNearBottom(el),oldScrollTop=el?.scrollTop||0;
 const {data,error}=await sb.from("messages").select("*").eq("conversation_id",conv).order("created_at",{ascending:true});
@@ -822,7 +834,7 @@ messageChannel=sb.channel("chat-"+conv).on("postgres_changes",{event:"*",schema:
   const el=$("chatMessages"),nearBottom=isChatNearBottom(el,220),before=el?.scrollTop||0;
   renderMessage(m);renderedMessageData.set(m.id,m.content);
   if(m.sender_id!==currentUser.id)saveRead(m.id).then(()=>{receiptCache[m.id]={delivered_at:new Date().toISOString(),read_at:new Date().toISOString()};refreshMessageTicks(m.id)});
-  if(nearBottom)scrollBottom(true);else if(el)el.scrollTop=before;
+  if(m.sender_id!==currentUser.id){requestAnimationFrame(()=>scrollBottom(true));}else if(nearBottom)scrollBottom(true);else if(el)el.scrollTop=before;
   getMyChatData().catch(e=>console.warn("Chat list update",e));
  }else{
   if(messageReloadTimer)clearTimeout(messageReloadTimer);
@@ -844,6 +856,13 @@ function scheduleHomeListRefresh(reason="realtime"){
   }catch(e){console.warn("Realtime chat-list refresh failed:",reason,e.message||e)}
   finally{homeListRefreshBusy=false;if(homeListRefreshQueued){homeListRefreshQueued=false;scheduleHomeListRefresh("queued")}}
  },220);
+}
+function startHomeListFallback(){
+ if(homeRefreshTimer)clearInterval(homeRefreshTimer);
+ homeRefreshTimer=setInterval(async()=>{
+  if(!currentUser||document.visibilityState!=="visible"||!$("homePage")||$("homePage").classList.contains("hidden"))return;
+  try{await getMyChatData();renderCurrentTab()}catch(e){console.warn("Home list fallback refresh:",e.message||e)}
+ },12000);
 }
 function subscribeHomeRealtime(){
  if(homeRealtimeChannel){sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}
