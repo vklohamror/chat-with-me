@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#E87916">
 <title>Chat With Me</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
 /* WEBRTC CALLING — requires call_sessions and call_signals SQL setup */
 const CALL_RTC_CONFIG={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 function callSetState(text){if($("callState"))$("callState").textContent=text}
@@ -446,7 +447,7 @@ const SUPABASE_KEY="sb_publishable_9ZxwWJQrC2t_aM3V25Phzw_RcCew8TQ";
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 let currentUser=null,profiles=[],myChats=[],currentTab="chats",activeChat=null,activeConversation=null,messageChannel=null,isSignup=false,sending=false,currentProfile=null,allStatuses=[],statusViewing=null;
-let callChannel=null,callSignalChannel=null,activeCall=null,callPeerConnection=null,localCallStream=null,pendingCallIce=[];
+let callChannel=null,callSignalChannel=null,activeCall=null,callPeerConnection=null,localCallStream=null,pendingCallIce=[],pendingRemoteIce=[];
 let chatFilter="all";const CHAT_META_KEY="cwmChatMetaV1";function getChatMeta(){try{return JSON.parse(localStorage.getItem(CHAT_META_KEY)||"{}")}catch(e){return {}}}function saveChatMeta(meta){localStorage.setItem(CHAT_META_KEY,JSON.stringify(meta))}function chatMetaFor(chat){const key=chat.conversation.id;const meta=getChatMeta();return meta[key]||{category:"personal",favorite:false}}
 let presenceChannel=null,presenceHeartbeat=null,presenceCache={};
 let receiptCache={},receiptChannel=null,deliveryChannel=null;
