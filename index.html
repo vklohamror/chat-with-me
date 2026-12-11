@@ -835,7 +835,18 @@ async function hydrateAttachment(m,div){
   if(error)throw error;
   const url=data?.signedUrl;if(!url)throw new Error("Signed URL नहीं मिला");
   body.textContent="";
-  if(d.replyPreview){const quote=document.createElement("div");quote.className="msgReplyQuote";const thumb=document.createElement("video");thumb.src=url;thumb.muted=true;thumb.playsInline=true;thumb.preload="metadata";thumb.setAttribute("aria-hidden","true");const meta=document.createElement("div");meta.className="quoteMeta";const who=document.createElement("strong");who.textContent=d.replyPreview.senderName||"Video";const detail=document.createElement("span");const duration=Number(d.replyPreview.duration)||0;detail.textContent="▣ Video"+(duration?" ("+Math.floor(duration/60)+":"+String(Math.floor(duration%60)).padStart(2,"0")+")":"");meta.append(who,detail);quote.append(thumb,meta);body.appendChild(quote);}
+  if(d.replyPreview){
+   const quote=document.createElement("div");quote.className="msgReplyQuote";quote.title="वीडियो देखने के लिए टैप करें";
+   const thumb=document.createElement("video");thumb.src=url;thumb.muted=true;thumb.playsInline=true;thumb.preload="metadata";thumb.setAttribute("aria-hidden","true");thumb.controls=false;
+   const meta=document.createElement("div");meta.className="quoteMeta";const who=document.createElement("strong");who.textContent=d.replyPreview.senderName||"Video";const detail=document.createElement("span");
+   const duration=Number(d.replyPreview.duration)||0;detail.textContent="▣ Video"+(duration?" ("+Math.floor(duration/60)+":"+String(Math.floor(duration%60)).padStart(2,"0")+")":"");
+   meta.append(who,detail);quote.append(thumb,meta);quote.addEventListener("click",()=>openReceivedVideoViewer(url,m,d));body.appendChild(quote);
+   // A video reply is a single quoted preview plus its text, never a second full video player.
+   if(m.message_type==="video"){
+    if(d.caption){const captionNode=document.createElement("div");captionNode.className="attachmentCaption";captionNode.textContent=d.caption;captionNode.style.cssText="font-size:14px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px";body.appendChild(captionNode);}
+    return;
+   }
+  }
   if(m.message_type==="image"){
    const img=document.createElement("img");img.src=url;img.alt=d.name||"Chat image";img.loading="lazy";img.style.cssText="display:block;max-width:min(240px,65vw);max-height:320px;border-radius:12px;object-fit:contain";img.onclick=()=>window.open(url,"_blank","noopener");body.appendChild(img);
   }else if(m.message_type==="video"){
