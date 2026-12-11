@@ -499,7 +499,7 @@ async function heartbeatPresence(){if(!currentUser)return;const now=new Date().t
 async function markOffline(){if(!currentUser)return;if(presenceHeartbeat){clearInterval(presenceHeartbeat);presenceHeartbeat=null}const now=new Date().toISOString();const {error}=await sb.from("user_presence").upsert({user_id:currentUser.id,is_online:false,last_seen:now},{onConflict:"user_id"});if(!error)presenceCache[currentUser.id]={user_id:currentUser.id,is_online:false,last_seen:now}}
 async function loadPresence(){if(!currentUser)return;const ids=profiles.map(p=>p.id);if(!ids.length)return;const {data,error}=await sb.from("user_presence").select("user_id,is_online,last_seen").in("user_id",ids);if(error){console.warn(error.message);return}presenceCache={};(data||[]).forEach(p=>presenceCache[p.user_id]=p);renderCurrentTab();if(activeChat&&!activeGroup)$("chatSub").textContent=presenceLabel(activeChat.id)}
 function startPresence(){if(!currentUser)return;if(presenceHeartbeat)clearInterval(presenceHeartbeat);if(presenceChannel)sb.removeChannel(presenceChannel);heartbeatPresence();presenceHeartbeat=setInterval(()=>{if(document.visibilityState==="visible")heartbeatPresence()},PRESENCE_INTERVAL);presenceChannel=sb.channel("user-presence-global").on("postgres_changes",{event:"*",schema:"public",table:"user_presence"},payload=>{const p=payload.new;if(p?.user_id){presenceCache[p.user_id]=p;renderCurrentTab();if(!activeGroup&&activeChat?.id===p.user_id)$("chatSub").textContent=presenceLabel(p.user_id)}}).subscribe()}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&currentUser){heartbeatPresence();loadPresence()}});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&currentUser){heartbeatPresence();loadPresence();if(activeConversation)scrollToLatestStable()}});
 window.addEventListener("pagehide",()=>{if(currentUser)markOffline()});
 
 /* AUTH */
@@ -516,10 +516,11 @@ async function getMyChatData(){
  if(mErr)throw mErr;
  const ids=[...new Set((members||[]).map(x=>x.conversation_id))];
  if(!ids.length)return;
+ // चैट सूची के लिए पूरे attachment payload की जरूरत नहीं; केवल latest-message preview fields लें।
  const [{data:convs,error:cErr},{data:allMembers,error:amErr},{data:allMessages,error:msgErr}]=await Promise.all([
-  sb.from("conversations").select("*").in("id",ids),
+  sb.from("conversations").select("id,created_at,created_by,title,is_group,group_description").in("id",ids),
   sb.from("conversation_members").select("conversation_id,user_id,role").in("conversation_id",ids),
-  sb.from("messages").select("*").in("conversation_id",ids).order("created_at",{ascending:false}).limit(Math.min(Math.max(ids.length*5,100),500))
+  sb.from("messages").select("id,conversation_id,sender_id,content,message_type,created_at").in("conversation_id",ids).order("created_at",{ascending:false}).limit(Math.min(Math.max(ids.length*8,150),1000))
  ]);
  if(cErr)throw cErr;if(amErr)throw amErr;if(msgErr)throw msgErr;
  const memberMap=new Map(),latestMap=new Map();
@@ -540,7 +541,22 @@ async function getMyChatData(){
  }
  myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
 }
-async function loadHome(){if(!currentUser)return;showPage("homePage");status("homeStatus","डेटा लोड हो रहा है...");try{await getProfiles();startPresence();startReceiptRealtime();await Promise.all([loadPresence(),getMyChatData(),loadStatuses()]);status("homeStatus","");renderCurrentTab();if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}subscribeHomeRealtime();subscribeCallInbox()}catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}}
+async function loadHome(){
+ if(!currentUser)return;
+ showPage("homePage");status("homeStatus","चैट लोड हो रही हैं...");
+ try{
+  await getProfiles();
+  startPresence();startReceiptRealtime();
+  // पहले चैट सूची दिखाएँ; presence और status जैसे secondary data पीछे लोड होंगे।
+  await getMyChatData();
+  status("homeStatus","");renderCurrentTab();
+  if(homeRefreshTimer){clearInterval(homeRefreshTimer);homeRefreshTimer=null}
+  subscribeHomeRealtime();subscribeCallInbox();
+  Promise.allSettled([loadPresence(),loadStatuses()]).then(results=>{
+   results.forEach((r)=>{if(r.status==="rejected")console.warn("Background home data:",r.reason)});
+  });
+ }catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}
+}
 
 /* TABS */
 function showTab(tab,fromBack=false){
@@ -654,7 +670,7 @@ const {data:members,error:me}=await sb.from("conversation_members").select("user
 activeGroup=true;activeConversation=convId;renderedMessageData.clear();activeChat=null;activeGroupMembers=members||[];
 $("chatName").textContent=conv.title||"Group Chat";$("chatAvatar").textContent="👥";$("chatSub").textContent=activeGroupMembers.length+" Members";
 $("chatMessages").innerHTML="";status("chatStatus","Messages लोड हो रहे हैं...");showPage("chatPage");
-subscribeMessages();await loadMessages({forceBottom:true});requestAnimationFrame(()=>requestAnimationFrame(()=>scrollBottom(false)));applyChatTheme();subscribeTyping();$("messageInput").focus();
+subscribeMessages();await loadMessages({forceBottom:true});scrollToLatestStable();applyChatTheme();subscribeTyping();$("messageInput").focus();
 }catch(e){status("homeStatus","Group नहीं खुला: "+e.message)}
 }
 async function openChatInfo(){
@@ -801,9 +817,9 @@ function chatAddToList(){closeQuickMenu();const choice=prompt("इस चैट 
 async function openChat(peerId,convId){if(chatPollTimer){clearInterval(chatPollTimer);chatPollTimer=null}
 const peer=profiles.find(p=>p.id===peerId);if(!peer)return;
 chatOriginTab=currentTab;if(mobileBackReady)history.pushState({cwmScreen:"chat",tab:chatOriginTab,group:false},"");
-stopTypingNow();activeGroup=false;activeGroupMembers=[];renderedMessageData.clear();activeChat=peer;activeConversation=convId;
+stopTypingNow();activeGroup=false;activeGroupMembers=[];renderedMessageData.clear();receiptCache={};activeChat=peer;activeConversation=convId;
 $("chatName").textContent=displayName(peer);$("chatAvatar").innerHTML=avatarHTML(peer);$("chatSub").textContent=presenceLabel(peer.id);$("chatMessages").innerHTML="";status("chatStatus","Messages लोड हो रहे हैं...");showPage("chatPage");
-subscribeMessages();await loadMessages({forceBottom:true});requestAnimationFrame(()=>requestAnimationFrame(()=>scrollBottom(false)));applyChatTheme();subscribeTyping();$("messageInput").focus();
+subscribeMessages();await loadMessages({forceBottom:true});scrollToLatestStable();applyChatTheme();subscribeTyping();$("messageInput").focus();
 }
 function attachmentData(m){try{const d=JSON.parse(m.content||"{}");return d&&typeof d.path==="string"?d:null}catch{return null}}
 let activeReceivedVideoReply=null,rvvHideTimer=null;
@@ -883,7 +899,13 @@ div.addEventListener("click",()=>div.querySelector(".msgActions").classList.togg
 $("chatMessages").appendChild(div);if(isAttachment)hydrateAttachment(m,div);
 }
 function isChatNearBottom(el,threshold=140){return !!el&&(el.scrollHeight-el.scrollTop-el.clientHeight)<threshold}
-function scrollBottom(smooth=false){const el=$("chatMessages");if(!el)return;el.scrollTo({top:el.scrollHeight,behavior:smooth?"smooth":"auto"})}
+function scrollBottom(smooth=false){const el=$("chatMessages");if(!el)return;if(smooth)el.scrollTo({top:el.scrollHeight,behavior:"smooth"});else el.scrollTop=el.scrollHeight}
+function scrollToLatestStable(){
+ const el=$("chatMessages");if(!el)return;
+ const move=()=>{if(!el.isConnected||$("chatPage")?.classList.contains("hidden"))return;el.scrollTop=el.scrollHeight};
+ requestAnimationFrame(()=>{move();requestAnimationFrame(move)});
+ [120,320,700].forEach(ms=>setTimeout(move,ms));
+}
 async function loadReceipts(messages){receiptCache={};const ids=(messages||[]).filter(m=>m.sender_id===currentUser.id).map(m=>m.id);if(!ids.length)return;const {data,error}=await sb.from("message_receipts").select("message_id,delivered_at,read_at").in("message_id",ids);if(error){console.warn("Receipt load:",error.message);return}(data||[]).forEach(r=>{const old=receiptCache[r.message_id]||{};receiptCache[r.message_id]={delivered_at:old.delivered_at||r.delivered_at,read_at:old.read_at||r.read_at}})}
 async function saveDelivered(messageId){
 if(!currentUser||!messageId)return;
@@ -903,16 +925,33 @@ if(data&&!data.read_at){const {error:updateError}=await sb.from("message_receipt
 }
 function refreshMessageTicks(messageId){const el=document.querySelector(`[data-message-id="${messageId}"]`);if(!el||!el.classList.contains("mine"))return;const r=receiptCache[messageId];let html='<span class="msgTicks sent">✓</span>';if(r?.read_at)html='<span class="msgTicks read">✓✓</span>';else if(r?.delivered_at)html='<span class="msgTicks delivered">✓✓</span>';const time=el.querySelector(".msgTime");if(time){time.innerHTML=escapeHTML(timeText(time.dataset.created))+" "+html}}
 async function loadMessages(options={}){
-if(!activeConversation)return;const conv=activeConversation,el=$("chatMessages"),initial=!renderedMessageData.size,wasNearBottom=isChatNearBottom(el),oldScrollTop=el?.scrollTop||0;
-const {data,error}=await sb.from("messages").select("*").eq("conversation_id",conv).order("created_at",{ascending:true});
-if(error){status("chatStatus","Messages लोड नहीं हुए: "+error.message);return}if(activeConversation!==conv)return;
-const messages=data||[];await loadReceipts(messages);
-for(const m of messages){if(m.sender_id!==currentUser.id)await saveRead(m.id)}
-const liveIds=new Set(messages.map(m=>m.id));for(const [id] of renderedMessageData){if(!liveIds.has(id)){document.querySelector(`[data-message-id="${id}"]`)?.remove();renderedMessageData.delete(id)}}
-let added=0;
-for(const m of messages){const prior=renderedMessageData.get(m.id);if(prior===undefined){renderMessage(m);renderedMessageData.set(m.id,m.content);added++;continue}if(prior!==m.content){const old=document.querySelector(`[data-message-id="${m.id}"]`);if(old)old.remove();renderMessage(m);renderedMessageData.set(m.id,m.content)}}
-if(initial||options.forceBottom||wasNearBottom){scrollBottom(!!options.smooth);requestAnimationFrame(()=>requestAnimationFrame(()=>scrollBottom(false)))}else if(el){el.scrollTop=oldScrollTop}
-status("chatStatus","")}
+ if(!activeConversation)return;
+ const conv=activeConversation,el=$("chatMessages"),initial=!renderedMessageData.size,wasNearBottom=isChatNearBottom(el),oldScrollTop=el?.scrollTop||0;
+ const {data,error}=await sb.from("messages").select("*").eq("conversation_id",conv).order("created_at",{ascending:true});
+ if(error){status("chatStatus","Messages लोड नहीं हुए: "+error.message);return}
+ if(activeConversation!==conv)return;
+ const messages=data||[];
+ // पहले messages render करें ताकि receipt updates के इंतज़ार में chat blank न रहे।
+ const receiptsPromise=loadReceipts(messages);
+ const liveIds=new Set(messages.map(m=>m.id));
+ for(const [id] of renderedMessageData){if(!liveIds.has(id)){document.querySelector(`[data-message-id="${id}"]`)?.remove();renderedMessageData.delete(id)}}
+ for(const m of messages){
+  const prior=renderedMessageData.get(m.id);
+  if(prior===undefined){renderMessage(m);renderedMessageData.set(m.id,m.content);continue}
+  if(prior!==m.content){const old=document.querySelector(`[data-message-id="${m.id}"]`);if(old)old.remove();renderMessage(m);renderedMessageData.set(m.id,m.content)}
+ }
+ if(initial||options.forceBottom||wasNearBottom)scrollToLatestStable();
+ else if(el)el.scrollTop=oldScrollTop;
+ await receiptsPromise;
+ // Receipt data आ जाने पर ticks को refresh करें।
+ for(const m of messages)if(m.sender_id===currentUser.id)refreshMessageTicks(m.id);
+ // Read receipts background में parallel भेजें; एक-एक करके await करने से chat खुलने में देर होती थी।
+ const unreadCandidates=messages.filter(m=>m.sender_id!==currentUser.id).slice(-50);
+ Promise.allSettled(unreadCandidates.map(m=>saveRead(m.id))).then(results=>{
+  results.forEach(r=>{if(r.status==="rejected")console.warn("Read receipt update:",r.reason)});
+ });
+ status("chatStatus","");
+}
 function pollActiveChat(convId){/* polling disabled: Realtime is the primary message delivery path */}
 function subscribeMessages(){
 if(messageChannel){sb.removeChannel(messageChannel);messageChannel=null}
@@ -925,7 +964,7 @@ messageChannel=sb.channel("chat-"+conv).on("postgres_changes",{event:"*",schema:
   const el=$("chatMessages");
   renderMessage(m);renderedMessageData.set(m.id,m.content);
   if(m.sender_id!==currentUser.id)saveRead(m.id).then(()=>{receiptCache[m.id]={delivered_at:new Date().toISOString(),read_at:new Date().toISOString()};refreshMessageTicks(m.id)});
-  requestAnimationFrame(()=>requestAnimationFrame(()=>scrollBottom(true)));
+  scrollToLatestStable();
   getMyChatData().catch(e=>console.warn("Chat list update",e));
  }else{
   if(messageReloadTimer)clearTimeout(messageReloadTimer);
