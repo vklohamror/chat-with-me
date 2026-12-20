@@ -343,6 +343,34 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 .rvvReplyBar input{flex:1;border:0;outline:0;background:transparent;color:#fff;font-size:16px}
 .rvvReplyBar button{border:0;background:transparent;color:#fff;font-size:22px;width:36px;height:40px}
 .rvvReplyBar .rvvSend{color:#f28a2b}
+
+/* --- PROFILE CAMERA ICON & BUILT-IN CROPPER --- */
+.profilePhotoWrap{position:relative;width:120px;height:120px;margin:10px auto}
+.profilePhotoWrap .profilePhoto{margin:0;width:120px;height:120px}
+.avatarCamBtn{
+  position:absolute;right:2px;bottom:2px;width:38px;height:38px;border-radius:50%;
+  border:2.5px solid #fff;background:linear-gradient(135deg,var(--orange-light),var(--orange));
+  color:#fff;display:grid;place-items:center;box-shadow:0 3px 10px rgba(0,0,0,0.22);
+  cursor:pointer;padding:0;transition:transform .12s;
+}
+.avatarCamBtn:active{transform:scale(0.92)}
+.cropModalCard{max-width:380px;text-align:center}
+.cropStage{
+  position:relative;width:260px;height:260px;margin:14px auto;border-radius:16px;
+  overflow:hidden;background:#111;touch-action:none;cursor:grab;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,0.12);
+}
+.cropStage:active{cursor:grabbing}
+.cropStage canvas{display:block;width:260px;height:260px}
+.cropCircleOverlay{
+  position:absolute;inset:14px;border-radius:50%;border:2.5px solid #fff;
+  box-shadow:0 0 0 999px rgba(0,0,0,0.52);pointer-events:none;
+}
+.cropControls{display:flex;align-items:center;gap:10px;margin:10px 4px}
+.cropControls input[type="range"]{flex:1;margin:0;padding:0;accent-color:var(--orange)}
+.cropActions{display:flex;gap:10px;margin-top:12px}
+.cropActions button{flex:1;margin:0}
+
 </style>
 </head>
 <body>
@@ -452,7 +480,15 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <div class="header"><button class="iconBtn" onclick="backHome()">‹</button><div><div class="headerTitle">मेरा प्रोफाइल</div><div class="headerSub">Chat With Me</div></div></div>
 <div class="main">
 <div class="panel profileCard">
-<div class="profilePhoto" id="profilePhoto">?</div>
+<div class="profilePhotoWrap">
+  <div class="profilePhoto" id="profilePhoto">?</div>
+  <button type="button" class="avatarCamBtn" title="प्रोफाइल फोटो बदलें" aria-label="प्रोफाइल फोटो बदलें" onclick="triggerAvatarCrop()">
+    <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+      <circle cx="12" cy="13" r="3.2"/>
+    </svg>
+  </button>
+</div>
 <div class="profileName" id="profileViewName">नाम</div>
 <div class="profileUsername" id="profileViewUsername"></div>
 <div class="profileAbout" id="profileViewAbout"></div>
@@ -464,7 +500,8 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <label class="formLabel">Username</label><input id="editUsername" placeholder="जैसे vinod123">
 <div class="small">Username में अंग्रेज़ी अक्षर, नंबर और underscore रखें।</div>
 <label class="formLabel">About</label><textarea id="editAbout" maxlength="140" placeholder="आपके बारे में..."></textarea>
-<label class="formLabel">प्रोफाइल फोटो</label><input id="avatarFile" type="file" accept="image/*">
+<label class="formLabel">प्रोफाइल फोटो</label><input id="avatarFile" type="file" accept="image/*" onchange="onAvatarFilePicked(this)">
+<div id="croppedPreviewHint" class="small hidden" style="color:var(--green);font-weight:600;margin-top:4px">✓ नई फोटो क्रॉप हो चुकी है — सेव करने के लिए नीचे बटन दबाएँ</div>
 <button class="primary" onclick="saveMyProfile()">💾 प्रोफाइल सेव करें</button>
 <button class="secondary" style="width:100%;margin-top:10px" onclick="hideProfileEdit()">रद्द करें</button>
 <div id="profileStatus" class="status"></div>
@@ -537,6 +574,27 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
     <button class="callDecline" onclick="endCall('ended')"><svg viewBox="0 0 24 24"><path d="M3 15c5-5 13-5 18 0l-3 4-4-2v-3H10v3l-4 2-3-4Z"/></svg><span>काटें</span></button>
   </div>
  </div>
+</div>
+
+<!-- AVATAR CROP MODAL -->
+<div id="avatarCropModal" class="modalBackdrop hidden" role="dialog" aria-modal="true" aria-label="फोटो क्रॉप करें">
+  <div class="modal cropModalCard">
+    <div class="modalHead"><h3>✂️ फोटो क्रॉप करें</h3><button type="button" class="modalClose" onclick="closeAvatarCrop()">✕</button></div>
+    <div class="small">उंगली से खिसकाकर और ज़ूम करके फोटो को गोल फ्रेम में सेट करें</div>
+    <div class="cropStage" id="cropStage">
+      <canvas id="cropCanvas" width="260" height="260"></canvas>
+      <div class="cropCircleOverlay"></div>
+    </div>
+    <div class="cropControls">
+      <span class="small">🔍</span>
+      <input id="cropZoom" type="range" min="1" max="3" step="0.02" value="1" oninput="updateCropZoom(this.value)">
+      <span class="small" id="cropZoomLabel">1.0x</span>
+    </div>
+    <div class="cropActions">
+      <button type="button" class="secondary" onclick="closeAvatarCrop()">रद्द करें</button>
+      <button type="button" class="primary" onclick="confirmAvatarCrop()">✓ क्रॉप & सेव करें</button>
+    </div>
+  </div>
 </div>
 
 <!-- GROUP CREATE MODAL -->
@@ -672,7 +730,7 @@ async function loadHome(){
   startPresence();startReceiptRealtime();
   await getMyChatData();
   status("homeStatus","");renderCurrentTab();
-  subscribeHomeRealtime();subscribeCallInbox();
+  subscribeHomeRealtime();subscribeProfilesRealtime();subscribeCallInbox();
   Promise.allSettled([loadPresence(),loadStatuses()]);
  }catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}
 }
@@ -965,7 +1023,21 @@ function refreshMessageTicks(messageId){const el=document.querySelector(`[data-m
 async function loadMessages(options={}){if(!activeConversation)return;const conv=activeConversation,el=$("chatMessages"),initial=!renderedMessageData.size,wasNearBottom=isChatNearBottom(el);const {data,error}=await sb.from("messages").select("*").eq("conversation_id",conv).order("created_at",{ascending:true});if(error){status("chatStatus",error.message);return}if(activeConversation!==conv)return;const messages=data||[];const receiptsPromise=loadReceipts(messages);const liveIds=new Set(messages.map(m=>m.id));for(const [id] of renderedMessageData){if(!liveIds.has(id)){document.querySelector(`[data-message-id="${id}"]`)?.remove();renderedMessageData.delete(id)}}for(const m of messages){const prior=renderedMessageData.get(m.id);if(prior===undefined){renderMessage(m);renderedMessageData.set(m.id,m.content);continue}if(prior!==m.content){document.querySelector(`[data-message-id="${m.id}"]`)?.remove();renderMessage(m);renderedMessageData.set(m.id,m.content)}}if(initial||options.forceBottom||wasNearBottom)scrollToLatestStable();await receiptsPromise;for(const m of messages)if(m.sender_id===currentUser.id)refreshMessageTicks(m.id);Promise.allSettled(messages.filter(m=>m.sender_id!==currentUser.id).slice(-50).map(m=>saveRead(m.id)));status("chatStatus","")}
 function subscribeMessages(){if(messageChannel){sb.removeChannel(messageChannel);messageChannel=null}const conv=activeConversation;messageChannel=sb.channel("chat-"+conv).on("postgres_changes",{event:"*",schema:"public",table:"messages",filter:"conversation_id=eq."+conv},payload=>{if(activeConversation!==conv)return;const m=payload.new||payload.old;if(!m?.id)return;if(payload.eventType==="INSERT"){if(renderedMessageData.has(m.id))return;renderMessage(m);renderedMessageData.set(m.id,m.content);if(m.sender_id!==currentUser.id)saveRead(m.id);scrollToLatestStable();getMyChatData().catch(()=>{});}else{if(messageReloadTimer)clearTimeout(messageReloadTimer);messageReloadTimer=setTimeout(()=>loadMessages(),180);}}).subscribe()}
 function scheduleHomeListRefresh(){if(!currentUser)return;if(homeListRefreshTimer)clearTimeout(homeListRefreshTimer);homeListRefreshTimer=setTimeout(async()=>{homeListRefreshTimer=null;if(homeListRefreshBusy){homeListRefreshQueued=true;return}homeListRefreshBusy=true;try{await getMyChatData();if($("chatPage").classList.contains("hidden")&&!$("homePage").classList.contains("hidden"))renderCurrentTab()}finally{homeListRefreshBusy=false;if(homeListRefreshQueued){homeListRefreshQueued=false;scheduleHomeListRefresh()}}},220)}
-function subscribeHomeRealtime(){if(homeRealtimeChannel)sb.removeChannel(homeRealtimeChannel);if(!currentUser)return;const uid=currentUser.id;homeRealtimeChannel=sb.channel("home-live-"+uid).on("postgres_changes",{event:"INSERT",schema:"public",table:"conversation_members",filter:"user_id=eq."+uid},()=>scheduleHomeListRefresh()).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},payload=>{const m=payload.new;if(m&&m.sender_id!==uid&&m.conversation_id!==activeConversation)incUnread(m.conversation_id);scheduleHomeListRefresh()}).subscribe()}
+let profilesRealtimeChannel=null;
+function upsertLocalChatPreview(convId,msg){
+  if(!currentUser||!convId||!msg)return;
+  const idx=myChats.findIndex(c=>c.conversation?.id===convId);
+  if(idx>=0){
+    myChats[idx].lastMessage=msg;
+    myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
+    if(!$("homePage")?.classList.contains("hidden")&&$("chatPage")?.classList.contains("hidden"))renderCurrentTab();
+  }else scheduleHomeListRefresh();
+}
+function subscribeProfilesRealtime(){
+  if(profilesRealtimeChannel)sb.removeChannel(profilesRealtimeChannel);
+  profilesRealtimeChannel=sb.channel("profiles-live").on("postgres_changes",{event:"*",schema:"public",table:"profiles"},async()=>{try{await getProfiles();scheduleHomeListRefresh();}catch(e){}}).subscribe();
+}
+function subscribeHomeRealtime(){if(homeRealtimeChannel)sb.removeChannel(homeRealtimeChannel);if(!currentUser)return;const uid=currentUser.id;homeRealtimeChannel=sb.channel("home-live-"+uid).on("postgres_changes",{event:"INSERT",schema:"public",table:"conversation_members",filter:"user_id=eq."+uid},()=>scheduleHomeListRefresh()).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},payload=>{const m=payload.new;if(m&&m.sender_id!==uid&&m.conversation_id!==activeConversation)incUnread(m.conversation_id);upsertLocalChatPreview(m.conversation_id,m);scheduleHomeListRefresh()}).subscribe()}
 async function sendMessage(){
   if(sending)return;if(pendingAttachment){await sendPendingAttachment();return}
   const text=$("messageInput").value.trim();if(!text||!activeConversation)return;
@@ -980,12 +1052,106 @@ async function forwardMessage(id){const {data:msg}=await sb.from("messages").sel
 function startReceiptRealtime(){if(!currentUser)return;if(deliveryChannel)sb.removeChannel(deliveryChannel);if(receiptChannel)sb.removeChannel(receiptChannel);deliveryChannel=sb.channel("delivery-"+currentUser.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},async payload=>{const m=payload.new;if(!m||m.sender_id===currentUser.id)return;await saveDelivered(m.id);if(activeConversation===m.conversation_id)await saveRead(m.id)}).subscribe();receiptChannel=sb.channel("receipt-updates-"+currentUser.id).on("postgres_changes",{event:"*",schema:"public",table:"message_receipts"},payload=>{const r=payload.new;if(!r)return;receiptCache[r.message_id]={delivered_at:r.delivered_at,read_at:r.read_at};refreshMessageTicks(r.message_id)}).subscribe()}
 async function backHome(){stopTypingNow();clearReplyTarget();if(typingChannel){await sb.removeChannel(typingChannel);typingChannel=null}if(messageChannel){await sb.removeChannel(messageChannel);messageChannel=null}activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];receiptCache={};await loadHome();showTab(chatOriginTab||"chats",true);}
 
+
+/* --- BUILT-IN IMAGE CROPPER (HTML5 Canvas) --- */
+let croppedAvatarBlob=null,cropImg=null,cropScale=1,cropBaseScale=1,cropX=0,cropY=0,cropDragging=false,cropStartX=0,cropStartY=0,cropSaveImmediately=false;
+function triggerAvatarCrop(){
+  cropSaveImmediately=true;
+  const inp=$("avatarFile");
+  if(inp){inp.value="";inp.click();}
+}
+function onAvatarFilePicked(input){
+  const file=input.files&&input.files[0];
+  if(!file)return;
+  if(!file.type.startsWith("image/")){alert("कृपया केवल इमेज फ़ाइल चुनें।");input.value="";return}
+  if(file.size>12*1024*1024){alert("फोटो 12 MB से छोटी चुनें।");input.value="";return}
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=new Image();
+    img.onload=()=>{
+      cropImg=img;
+      const stageSize=260;
+      cropBaseScale=Math.max(stageSize/img.width,stageSize/img.height);
+      cropScale=1;cropX=0;cropY=0;
+      if($("cropZoom")){$("cropZoom").value="1";$("cropZoomLabel").textContent="1.0x";}
+      $("avatarCropModal").classList.remove("hidden");
+      drawCropCanvas();
+      bindCropDrag();
+    };
+    img.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function updateCropZoom(val){
+  cropScale=parseFloat(val)||1;
+  if($("cropZoomLabel"))$("cropZoomLabel").textContent=cropScale.toFixed(1)+"x";
+  drawCropCanvas();
+}
+function drawCropCanvas(){
+  const canvas=$("cropCanvas");if(!canvas||!cropImg)return;
+  const ctx=canvas.getContext("2d"),S=canvas.width;
+  ctx.clearRect(0,0,S,S);
+  ctx.fillStyle="#111";ctx.fillRect(0,0,S,S);
+  const w=cropImg.width*cropBaseScale*cropScale,h=cropImg.height*cropBaseScale*cropScale;
+  const maxX=Math.max(0,(w-S)/2),maxY=Math.max(0,(h-S)/2);
+  cropX=Math.max(-maxX,Math.min(maxX,cropX));
+  cropY=Math.max(-maxY,Math.min(maxY,cropY));
+  ctx.drawImage(cropImg,(S-w)/2+cropX,(S-h)/2+cropY,w,h);
+}
+function bindCropDrag(){
+  const stage=$("cropStage");if(!stage||stage.dataset.bound)return;
+  stage.dataset.bound="1";
+  const getPt=e=>e.touches?e.touches[0]:e;
+  const start=e=>{cropDragging=true;const p=getPt(e);cropStartX=p.clientX-cropX;cropStartY=p.clientY-cropY;};
+  const move=e=>{if(!cropDragging)return;e.preventDefault();const p=getPt(e);cropX=p.clientX-cropStartX;cropY=p.clientY-cropStartY;drawCropCanvas();};
+  const end=()=>{cropDragging=false;};
+  stage.addEventListener("mousedown",start);window.addEventListener("mousemove",move);window.addEventListener("mouseup",end);
+  stage.addEventListener("touchstart",start,{passive:true});stage.addEventListener("touchmove",move,{passive:false});stage.addEventListener("touchend",end);
+}
+function closeAvatarCrop(){
+  $("avatarCropModal")?.classList.add("hidden");
+  cropImg=null;cropSaveImmediately=false;
+}
+async function confirmAvatarCrop(){
+  if(!cropImg)return;
+  const out=document.createElement("canvas");out.width=512;out.height=512;
+  const ctx=out.getContext("2d"),S=260,ratio=512/S;
+  const w=cropImg.width*cropBaseScale*cropScale,h=cropImg.height*cropBaseScale*cropScale;
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,512,512);
+  ctx.drawImage(cropImg,((S-w)/2+cropX)*ratio,((S-h)/2+cropY)*ratio,w*ratio,h*ratio);
+  const blob=await new Promise(res=>out.toBlob(res,"image/jpeg",0.9));
+  if(!blob){alert("फोटो क्रॉप नहीं हो पाई।");return}
+  croppedAvatarBlob=blob;
+  const previewUrl=URL.createObjectURL(blob);
+  if($("profilePhoto"))$("profilePhoto").innerHTML=`<img src="${previewUrl}" alt="Profile">`;
+  $("croppedPreviewHint")?.classList.remove("hidden");
+  const uploadNow=cropSaveImmediately;
+  closeAvatarCrop();
+  if(uploadNow){await uploadCroppedAvatarOnly(blob);}
+}
+async function uploadCroppedAvatarOnly(blob){
+  if(!currentUser||!blob)return;
+  status("profileStatus","नई प्रोफाइल फोटो अपलोड हो रही है...");
+  try{
+    const path=currentUser.id+"/"+Date.now()+".jpg";
+    const {error:upErr}=await sb.storage.from("chat-avatars").upload(path,blob,{upsert:true,contentType:"image/jpeg"});
+    if(upErr)throw upErr;
+    const avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl;
+    const {data,error}=await sb.from("profiles").update({avatar_url}).eq("id",currentUser.id).select().single();
+    if(error)throw error;
+    currentProfile=data;croppedAvatarBlob=null;
+    $("croppedPreviewHint")?.classList.add("hidden");
+    await getProfiles();renderMyProfile();
+    status("profileStatus","प्रोफाइल फोटो अपडेट हो गई ✓");
+  }catch(e){status("profileStatus","फोटो अपलोड त्रुटि: "+e.message)}
+}
+
 /* PROFILE */
 function openMyProfile(){chatOriginTab=currentTab;if(mobileBackReady)history.pushState({cwmScreen:"profile",tab:currentTab},"");currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile;renderMyProfile();showPage("profilePage");$("profileEditPanel").classList.add("hidden")}
 function renderMyProfile(){const p=currentProfile||{};$("profilePhoto").innerHTML=p.avatar_url?`<img src="${escapeHTML(p.avatar_url)}">`:escapeHTML(initials(displayName(p)));$("profileViewName").textContent=displayName(p);$("profileViewUsername").textContent=p.username?"@"+p.username:"Username सेट नहीं है";$("profileViewAbout").textContent=p.about||"About अभी नहीं लिखा"}
 function showProfileEdit(){const p=currentProfile||{};$("editName").value=p.full_name||p.name||"";$("editUsername").value=p.username||"";$("editAbout").value=p.about||"";$("profileEditPanel").classList.remove("hidden");status("profileStatus","")}
 function hideProfileEdit(){$("profileEditPanel").classList.add("hidden")}
-async function saveMyProfile(){const name=$("editName").value.trim(),username=$("editUsername").value.trim().toLowerCase().replace(/^@/,""),about=$("editAbout").value.trim(),file=$("avatarFile").files[0];if(!name){status("profileStatus","नाम लिखें");return}status("profileStatus","सेव हो रहा है...");try{let avatar_url=currentProfile?.avatar_url||null;if(file){const ext=(file.name.split(".").pop()||"jpg").toLowerCase(),path=currentUser.id+"/"+Date.now()+"."+ext;await sb.storage.from("chat-avatars").upload(path,file,{upsert:true,contentType:file.type});avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl}const {data,error}=await sb.from("profiles").update({full_name:name,username:username||null,about:about||null,avatar_url}).eq("id",currentUser.id).select().single();if(error)throw error;currentProfile=data;await getProfiles();renderMyProfile();hideProfileEdit();status("profileStatus","प्रोफाइल सेव हो गई ✓");}catch(e){status("profileStatus","त्रुटि: "+e.message)}}
+async function saveMyProfile(){const name=$("editName").value.trim(),username=$("editUsername").value.trim().toLowerCase().replace(/^@/,""),about=$("editAbout").value.trim(),file=$("avatarFile").files[0];if(!name){status("profileStatus","नाम लिखें");return}status("profileStatus","सेव हो रहा है...");try{let avatar_url=currentProfile?.avatar_url||null;if(croppedAvatarBlob){const path=currentUser.id+"/"+Date.now()+".jpg";await sb.storage.from("chat-avatars").upload(path,croppedAvatarBlob,{upsert:true,contentType:"image/jpeg"});avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl;croppedAvatarBlob=null;$("croppedPreviewHint")?.classList.add("hidden");}else if(file){const ext=(file.name.split(".").pop()||"jpg").toLowerCase(),path=currentUser.id+"/"+Date.now()+"."+ext;await sb.storage.from("chat-avatars").upload(path,file,{upsert:true,contentType:file.type});avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl}const {data,error}=await sb.from("profiles").update({full_name:name,username:username||null,about:about||null,avatar_url}).eq("id",currentUser.id).select().single();if(error)throw error;currentProfile=data;await getProfiles();renderMyProfile();hideProfileEdit();status("profileStatus","प्रोफाइल सेव हो गई ✓");}catch(e){status("profileStatus","त्रुटि: "+e.message)}}
 function viewUserProfile(id){const p=profiles.find(x=>x.id===id);if(!p)return;if(mobileBackReady)history.pushState({cwmScreen:"otherProfile",tab:currentTab},"");$("otherPhoto").innerHTML=p.avatar_url?`<img src="${escapeHTML(p.avatar_url)}">`:escapeHTML(initials(displayName(p)));$("otherName").textContent=displayName(p);$("otherUsername").textContent=p.username?"@"+p.username:"";$("otherAbout").textContent=presenceLabel(p.id)+"\n\n"+(p.about||"About अभी नहीं लिखा");$("otherChatBtn").onclick=()=>startChat(p.id);showPage("otherProfilePage")}
 function openOtherProfile(){if(activeChat)viewUserProfile(activeChat.id)}
 
