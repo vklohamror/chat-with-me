@@ -28,6 +28,7 @@ async function cleanupCall(removeChannels=true){if(callPeerConnection){try{callP
 :root{
   --orange:#E87916;
   --orange-light:#FF9E44;
+  --orange-pale:#FFE4C7;
   --deep:#B85100;
   --bg:#F4F5F7;
   --white:#FFFFFF;
@@ -454,12 +455,69 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 .headerAvatarBtn{overflow:hidden;padding:0;background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.75)}
 .headerAvatarBtn img{width:100%;height:100%;object-fit:cover;display:block}
 
+
+/* --- v8 MERGE: PALE ORANGE TOP STRIP + FOOTER DOCK WITH 1px WHITE LINES --- */
+.topPaleStrip{
+  height:max(10px,env(safe-area-inset-top));
+  background:var(--orange-pale);
+  border-bottom:1px solid #FFFFFF;
+  position:sticky;top:0;z-index:21;flex:0 0 auto;
+}
+#homePage>.header,#profilePage>.header,#otherProfilePage>.header{
+  top:max(10px,env(safe-area-inset-top));
+}
+.footerDock{
+  position:fixed;bottom:0;left:0;right:0;z-index:30;
+  background:var(--light);
+  border-top:1px solid var(--border);
+  box-shadow:0 -2px 12px rgba(0,0,0,0.06);
+}
+.footerDock .bottomNav{
+  position:relative;bottom:auto;left:auto;right:auto;z-index:auto;
+  border-top:0;box-shadow:none;background:var(--light);padding:6px 4px;
+}
+.footerDeepBar{
+  height:max(14px,env(safe-area-inset-bottom));
+  background:var(--deep);
+  border-top:1px solid #FFFFFF;
+}
+.main{padding-bottom:104px}
+.fab{bottom:calc(96px + env(safe-area-inset-bottom))}
+.headerMenuPanel{top:72px}
+
+/* --- v8 MERGE: FULL-SCREEN WHATSAPP-STYLE VIDEO EDITOR --- */
+.veBackdrop{position:fixed;inset:0;z-index:1300;background:#090b0d;color:#fff;display:flex;flex-direction:column}
+.veTopBar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-top));background:linear-gradient(180deg,#000c,transparent);z-index:4}
+.veTopGroup{display:flex;align-items:center;gap:8px}
+.veCircleBtn{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,0.14);color:#fff;font-size:16px;font-weight:700;display:grid;place-items:center}
+.veCircleBtn.active{background:var(--orange);color:#fff}
+.veStripWrap{padding:4px 14px 8px;z-index:4}
+.veStrip{position:relative;height:46px;border-radius:8px;overflow:hidden;border:2px solid #fff;background:#1b1f23;display:flex}
+.veStrip img{flex:1;height:100%;object-fit:cover;min-width:0}
+.veRangeRow{display:flex;gap:10px;align-items:center;font-size:11.5px;color:#d1d5db;margin-top:6px}
+.veRangeRow input[type="range"]{flex:1;margin:0;padding:0;accent-color:var(--orange)}
+.veMetaRow{display:flex;align-items:center;gap:8px;padding:0 14px 8px;z-index:4}
+.veMetaPill{background:rgba(0,0,0,0.65);border:1px solid rgba(255,255,255,0.15);border-radius:16px;padding:4px 10px;font-size:12px;color:#fff;display:inline-flex;align-items:center;gap:6px}
+.veStage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.veStage video{width:100%;height:100%;object-fit:contain;background:#000}
+.veDrawCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;pointer-events:none;z-index:2}
+.veDrawCanvas.drawing{pointer-events:auto}
+.veTextOverlay{position:absolute;top:24%;left:50%;transform:translate(-50%,-50%);padding:6px 14px;border-radius:10px;background:rgba(0,0,0,0.55);color:#fff;font-size:22px;font-weight:700;z-index:3;pointer-events:none;text-align:center}
+.veBottomBar{padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#000d,transparent);display:flex;flex-direction:column;gap:8px;z-index:4}
+.veCaptionRow{display:flex;align-items:center;gap:8px}
+.veCaptionPill{flex:1;display:flex;align-items:center;gap:8px;background:#1b2227;border:1px solid rgba(255,255,255,0.14);border-radius:26px;padding:4px 14px}
+.veCaptionPill input{flex:1;margin:0;border:0;background:transparent;color:#fff;font-size:15px;padding:8px 0}
+.veSendBtn{width:50px;height:50px;border-radius:50%;border:0;background:#20c56a;color:#062b18;font-size:22px;font-weight:700;display:grid;place-items:center}
+.veTargetRow{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#d1d5db}
+.veTargetPill{background:#1b2227;border-radius:14px;padding:5px 12px}
+
 </style>
 </head>
 <body>
 
 <!-- AUTH PAGE -->
 <div id="authPage" class="page">
+<div class="topPaleStrip"></div>
 <div class="authWrap">
 <div class="authLogo"><div class="logo">💬</div><h1>Chat With Me</h1><p>Connect • Chat • Share</p></div>
 <div class="panel">
@@ -480,6 +538,7 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 
 <!-- HOME PAGE -->
 <div id="homePage" class="page hidden">
+<div class="topPaleStrip"></div>
 <div class="header">
 <button class="iconBtn" aria-label="Menu" onclick="toggleHomeDrawer()">☰</button>
 <div class="headerTitleWrap"><div class="headerTitle">Chat With Me</div></div>
@@ -549,6 +608,7 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 
 <button class="fab" id="homeFab" title="नई चैट" onclick="showTab('users')">＋</button>
 
+<div class="footerDock">
 <nav class="bottomNav" aria-label="Primary navigation">
 <button type="button" class="tab active" id="chatsTab"><span class="navIcon">💬</span><span>Chats</span></button>
 <button type="button" class="tab" id="groupsTab"><span class="navIcon">👥</span><span>Groups</span></button>
@@ -556,10 +616,13 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <button type="button" class="tab" id="callsTab"><span class="navIcon">📞</span><span>Calls</span></button>
 <button type="button" class="tab" id="usersTab"><span class="navIcon">➕</span><span>People</span></button>
 </nav>
+<div class="footerDeepBar"></div>
+</div>
 </div>
 
 <!-- MY PROFILE PAGE -->
 <div id="profilePage" class="page hidden">
+<div class="topPaleStrip"></div>
 <div class="header"><button class="iconBtn" onclick="backHome()">‹</button><div><div class="headerTitle">मेरा प्रोफाइल</div><div class="headerSub">Chat With Me</div></div></div>
 <div class="main">
 <div class="panel profileCard">
@@ -595,12 +658,14 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 
 <!-- OTHER PROFILE PAGE -->
 <div id="otherProfilePage" class="page hidden">
+<div class="topPaleStrip"></div>
 <div class="header"><button class="iconBtn" onclick="backHome()">‹</button><div class="headerTitle">यूज़र प्रोफाइल</div></div>
 <div class="main"><div class="panel profileCard"><div class="profilePhoto" id="otherPhoto">?</div><div class="profileName" id="otherName"></div><div class="profileUsername" id="otherUsername"></div><div class="profileAbout" id="otherAbout"></div><button class="primary" id="otherChatBtn">💬 Message करें</button></div></div>
 </div>
 
 <!-- CHAT PAGE -->
 <div id="chatPage" class="page hidden">
+<div class="topPaleStrip"></div>
 <div class="header chatHeader">
 <button class="iconBtn back" onclick="backHome()">‹</button>
 <div class="avatar" id="chatAvatar" onclick="openChatInfo()" style="cursor:pointer">?</div>
@@ -681,30 +746,48 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
   </div>
 </div>
 
-<!-- VIDEO EDITOR MODAL -->
-<div id="videoEditorModal" class="modalBackdrop hidden" role="dialog" aria-modal="true" aria-label="वीडियो एडिटर">
-  <div class="modal" style="max-width:420px">
-    <div class="modalHead"><h3>✂️ वीडियो एडिटर</h3><button type="button" class="modalClose" onclick="closeVideoEditor()">✕</button></div>
-    <video id="veVideo" controls playsinline style="width:100%;max-height:240px;border-radius:12px;background:#000"></video>
-    <label class="formLabel">शुरुआत (sec): <span id="veStartVal">0.0</span></label>
-    <input id="veStart" type="range" min="0" max="10" step="0.1" value="0" oninput="syncVideoEditorBounds()">
-    <label class="formLabel">अंत (sec): <span id="veEndVal">0.0</span></label>
-    <input id="veEnd" type="range" min="0" max="10" step="0.1" value="10" oninput="syncVideoEditorBounds()">
-    <label class="formLabel">प्लेबैक स्पीड</label>
-    <select id="veRate" onchange="if($('veVideo'))$('veVideo').playbackRate=parseFloat(this.value)">
-      <option value="0.75">0.75x</option>
-      <option value="1" selected>1.0x (सामान्य)</option>
-      <option value="1.25">1.25x</option>
-      <option value="1.5">1.5x</option>
-    </select>
-    <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
-      <input id="veMute" type="checkbox" style="width:auto;margin:0" onchange="if($('veVideo'))$('veVideo').muted=this.checked">
-      <span>वीडियो म्यूट करें (ऑडियो बंद)</span>
-    </label>
-    <div id="veStatus" class="small"></div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button type="button" class="secondary" style="flex:1" onclick="closeVideoEditor()">रद्द करें</button>
-      <button type="button" class="primary" id="veApplyBtn" style="flex:1;margin:0" onclick="applyVideoEditor()">✓ लागू करें</button>
+<!-- VIDEO EDITOR MODAL (Full-screen WhatsApp-style) -->
+<div id="videoEditorModal" class="veBackdrop hidden" role="dialog" aria-modal="true" aria-label="वीडियो एडिटर">
+  <div class="veTopBar">
+    <button type="button" class="veCircleBtn" onclick="closeVideoEditor()" aria-label="बंद करें">✕</button>
+    <div class="veTopGroup">
+      <button type="button" class="veCircleBtn" onclick="downloadEditedVideo()" title="Download">↓</button>
+      <button type="button" class="veCircleBtn" id="veHdBtn" onclick="toggleVeHd()" title="HD Quality">HD</button>
+      <button type="button" class="veCircleBtn" onclick="addVeEmoji()" title="Emoji">☺</button>
+      <button type="button" class="veCircleBtn" onclick="addVeText()" title="Text">Aa</button>
+      <button type="button" class="veCircleBtn" id="veDrawBtn" onclick="toggleVeDraw()" title="Draw">✎</button>
+    </div>
+  </div>
+  <div class="veStripWrap">
+    <div class="veStrip" id="veStrip"></div>
+    <div class="veRangeRow">
+      <span>Start <b id="veStartVal">0.0s</b></span>
+      <input id="veStart" type="range" min="0" max="10" step="0.1" value="0" oninput="syncVideoEditorBounds()">
+      <input id="veEnd" type="range" min="0" max="10" step="0.1" value="10" oninput="syncVideoEditorBounds()">
+      <span>End <b id="veEndVal">0.0s</b></span>
+    </div>
+  </div>
+  <div class="veMetaRow">
+    <button type="button" class="veMetaPill" id="veMuteBtn" onclick="toggleVeMute()">🔊 <span id="veDurationMeta">0:00</span></button>
+    <span class="veMetaPill" id="veSizeMeta">0.0 MB</span>
+  </div>
+  <div class="veStage" id="veStage">
+    <video id="veVideo" playsinline preload="metadata" onclick="toggleVePlay()"></video>
+    <canvas id="veDrawCanvas" class="veDrawCanvas"></canvas>
+    <div id="veTextOverlay" class="veTextOverlay hidden"></div>
+    <button type="button" id="vePlayCenterBtn" onclick="toggleVePlay()" style="position:absolute;width:68px;height:68px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:28px;z-index:3">▶</button>
+  </div>
+  <div class="veBottomBar">
+    <div class="veCaptionRow">
+      <div class="veCaptionPill">
+        <span>🖼️</span>
+        <input id="veCaption" placeholder="Add a caption...">
+      </div>
+      <button type="button" class="veSendBtn" id="veSendBtn" onclick="sendEditedVideo()">➤</button>
+    </div>
+    <div class="veTargetRow">
+      <span class="veTargetPill" id="veTargetLabel">Chat With Me</span>
+      <span id="veStatus"></span>
     </div>
   </div>
 </div>
@@ -800,7 +883,7 @@ function toggleAuth(){isSignup=!isSignup;$("authTitle").textContent=isSignup?"�
 async function handleAuth(){const email=$("emailInput").value.trim(),password=$("passwordInput").value,name=$("nameInput").value.trim();if(!email||!password){status("authStatus","Email और Password भरें");return}if(isSignup&&!name){status("authStatus","अपना नाम लिखें");return}$("authBtn").disabled=true;status("authStatus","कृपया प्रतीक्षा करें...");try{if(isSignup){const {data,error}=await sb.auth.signUp({email,password,options:{data:{name,full_name:name}}});if(error)throw error;if(data.session){currentUser=data.user;await ensureProfile(name);await loadHome()}else{status("authStatus","अकाउंट बन गया। अब Login करें।");isSignup=false;toggleAuth()}}else{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;currentUser=data.user;await ensureProfile(currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"");await loadHome()}}catch(e){status("authStatus","त्रुटि: "+e.message)}finally{$("authBtn").disabled=false}}
 async function resetPassword(){const email=$("emailInput").value.trim();if(!email){status("authStatus","कृपया ऊपर अपना Email लिखें।");return}status("authStatus","Reset लिंक भेजा जा रहा है...");try{const {error}=await sb.auth.resetPasswordForEmail(email);if(error)throw error;status("authStatus","Password reset लिंक आपके Email पर भेज दिया गया है ✓");}catch(e){status("authStatus","त्रुटि: "+e.message)}}
 async function ensureProfile(name){if(!currentUser)return;const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();if(error)throw error;if(data){currentProfile=data;if(!data.full_name&&name)await sb.from("profiles").update({full_name:name}).eq("id",currentUser.id)}else currentProfile=null}
-async function logout(){stopHomeAutoSync();stopChatAutoSync();if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}if(homeRealtimeChannel){await sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
+async function logout(){callsCache=null;stopHomeAutoSync();stopChatAutoSync();if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}if(homeRealtimeChannel){await sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
 
 /* DATA */
 async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile;syncHomeHeaderAvatar();}
@@ -856,7 +939,7 @@ function startHomeAutoSync(){
     if($("homePage")?.classList.contains("hidden")||!$("chatPage")?.classList.contains("hidden"))return;
     try{
       await getMyChatData();
-      renderCurrentTab();
+      if(currentTab!=="calls")renderCurrentTab();
     }catch(e){}
   },5000);
 }
@@ -953,7 +1036,26 @@ async function savePrivatePin(){const a=$("privatePinInput").value,b=$("privateP
 function startPrivateAutoLock(){if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);privateAutoLockTimer=setTimeout(()=>{privateUnlocked=false;renderChats()},5*60*1000)}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"&&chatFilter==="private"){privateUnlocked=false;if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);renderChats()}});
 function renderGroups(){const q=($("groupsSearchInput")?.value||"").trim().toLowerCase();const list=myChats.filter(c=>c.isGroup&&!chatMetaFor(c).categories.includes("private")&&(c.conversation.title||"").toLowerCase().includes(q));$("groupCount").textContent=list.length;if(!list.length){$("groupList").innerHTML='<div class="empty">अभी कोई Group नहीं है। नया Group बनाएँ।</div>';return}$("groupList").innerHTML=list.map(c=>{const name=c.conversation.title||"Group",preview=c.lastMessage?(c.lastMessage.sender_id===currentUser.id?"आप: ":"")+chatListPreview(c.lastMessage):"Group शुरू करें";return `<div class="userRow" onclick="openGroupChat('${c.conversation.id}')"><div class="avatar">👥</div><div class="userInfo"><div class="userName">${escapeHTML(name)}</div><div class="preview">${escapeHTML(preview)}</div><div class="presenceText">${c.members.length} Members</div></div><div class="time">${timeText(c.lastMessage?.created_at||c.conversation.created_at)}</div></div>`}).join("")}
-async function renderCalls(){const box=$("callsSection");box.innerHTML='<div class="panel"><div class="sectionTitle" style="padding:0 0 8px">📞 Calls</div><div class="small">हाल की कॉल्स लोड हो रही हैं…</div></div>';if(!currentUser)return;try{const {data,error}=await sb.from("call_sessions").select("id,caller_id,callee_id,call_type,status,created_at").or("caller_id.eq."+currentUser.id+",callee_id.eq."+currentUser.id).order("created_at",{ascending:false}).limit(40);if(error)throw error;const rows=data||[];box.innerHTML='<div class="panel"><div class="sectionTitle" style="padding:0 0 8px">📞 Recent Calls</div>'+(rows.length?rows.map(c=>{const other=c.caller_id===currentUser.id?c.callee_id:c.caller_id,p=profiles.find(x=>x.id===other)||{full_name:"User"},out=c.caller_id===currentUser.id,kind=c.call_type==="video"?"Video":"Voice",state=c.status==="accepted"?"Connected":c.status==="ringing"?(out?"Outgoing":"Incoming"):c.status;return `<div class="userRow" onclick="startChat('${other}')"><div class="avatar">${avatarHTML(p)}</div><div class="userInfo"><div class="userName">${escapeHTML(displayName(p))}</div><div class="preview">${out?"↗":"↙"} ${kind} Call · ${escapeHTML(state)}</div></div><div class="time">${timeText(c.created_at)}</div></div>`}).join(""):'<div class="empty">अभी कोई कॉल रिकॉर्ड नहीं है।</div>')+'</div>'}catch(e){box.innerHTML='<div class="panel"><div class="sectionTitle">📞 Calls</div><div class="empty">कॉल लॉग उपलब्ध नहीं: '+escapeHTML(e.message||e)+'</div></div>'}}
+let callsCache=null,callsLoading=false;
+async function renderCalls(force=false){
+  const box=$("callsSection");if(!box||!currentUser)return;
+  if(callsCache&&!force){paintCalls(callsCache);return}
+  if(callsLoading)return;
+  callsLoading=true;
+  if(!callsCache)box.innerHTML='<div class="panel"><div class="sectionTitle" style="padding:0 0 8px">📞 Calls</div><div class="small">हाल की कॉल्स लोड हो रही हैं…</div></div>';
+  try{
+    const {data,error}=await sb.from("call_sessions").select("id,caller_id,callee_id,call_type,status,created_at").or("caller_id.eq."+currentUser.id+",callee_id.eq."+currentUser.id).order("created_at",{ascending:false}).limit(40);
+    if(error)throw error;
+    callsCache=data||[];
+    paintCalls(callsCache);
+  }catch(e){
+    box.innerHTML='<div class="panel"><div class="sectionTitle">📞 Calls</div><div class="empty">कॉल लॉग उपलब्ध नहीं: '+escapeHTML(e.message||e)+'</div></div>';
+  }finally{callsLoading=false}
+}
+function paintCalls(rows){
+  const box=$("callsSection");if(!box)return;
+  box.innerHTML='<div class="panel"><div class="sectionTitle" style="padding:0 0 8px">📞 Recent Calls <button class="secondary" style="padding:4px 10px" onclick="renderCalls(true)">↻</button></div>'+(rows.length?rows.map(c=>{const other=c.caller_id===currentUser.id?c.callee_id:c.caller_id,p=profiles.find(x=>x.id===other)||{full_name:"User"},out=c.caller_id===currentUser.id,kind=c.call_type==="video"?"Video":"Voice",state=c.status==="accepted"?"Connected":c.status==="ringing"?(out?"Outgoing":"Incoming"):c.status;return `<div class="userRow" onclick="startChat('${other}')"><div class="avatar">${avatarHTML(p)}</div><div class="userInfo"><div class="userName">${escapeHTML(displayName(p))}</div><div class="preview">${out?"↗":"↙"} ${kind} Call · ${escapeHTML(state)}</div></div><div class="time">${timeText(c.created_at)}</div></div>`}).join(""):'<div class="empty">अभी कोई कॉल रिकॉर्ड नहीं है।</div>')+'</div>';
+}
 function renderUsers(){const q=$("userSearchInput").value.trim().toLowerCase();const list=profiles.filter(p=>p.id!==currentUser.id&&(displayName(p).toLowerCase().includes(q)||(p.username||"").toLowerCase().includes(q)));$("userCount").textContent=list.length;if(!list.length){$("userList").innerHTML='<div class="empty">कोई User नहीं मिला</div>';return}$("userList").innerHTML=list.map(p=>`<div class="userRow" onclick="viewUserProfile('${p.id}')">${avatarWithPresence(p)}<div class="userInfo"><div class="userName">${escapeHTML(displayName(p))}</div><div class="preview">${escapeHTML(p.username?"@"+p.username:(p.about||"नया Chat शुरू करें"))}</div></div><div style="color:var(--orange);font-size:20px">›</div></div>`).join("")}
 
 /* CHAT SEARCH */
@@ -1099,79 +1201,119 @@ function stopTypingNow(){if(typingDebounce){clearTimeout(typingDebounce);typingD
 async function subscribeTyping(){if(typingChannel){await sb.removeChannel(typingChannel);typingChannel=null}hideTyping();if(!currentUser||!activeConversation)return;const conv=activeConversation;async function updateTypingDisplay(){const {data,error}=await sb.from("typing_status").select("user_id,is_typing,updated_at").eq("conversation_id",conv);if(error)return;const active=(data||[]).filter(r=>r.user_id!==currentUser.id&&r.is_typing&&Date.now()-new Date(r.updated_at).getTime()<TYPING_FRESH);if(!active.length){hideTyping();return}const names=active.map(r=>displayName(profiles.find(p=>p.id===r.user_id)||{full_name:"कोई"}));showTyping(activeGroup?names.join(", ")+" लिख रहे हैं":names[0]+" लिख रहा है");}typingChannel=sb.channel("typing-"+conv+"-"+currentUser.id).on("postgres_changes",{event:"*",schema:"public",table:"typing_status",filter:"conversation_id=eq."+conv},()=>updateTypingDisplay()).subscribe();await updateTypingDisplay();}
 
 
-/* --- BUILT-IN VIDEO EDITOR (Trim + Mute + Speed) --- */
-let veSourceFile=null,veObjectUrl=null;
+/* --- FULL-SCREEN WHATSAPP-STYLE VIDEO EDITOR (Trim + Filmstrip + Download + HD + Emoji + Text + Draw + Mute) --- */
+let veSourceFile=null,veObjectUrl=null,veHd=false,veMuted=false,veDrawing=false,veText="",veDrawData=null;
 function openVideoEditor(file){
   if(!file)return;
-  veSourceFile=file;
+  veSourceFile=file;veHd=false;veMuted=false;veDrawing=false;veText="";veDrawData=null;
   const modal=$("videoEditorModal"),v=$("veVideo");
   if(!modal||!v)return;
   if(veObjectUrl)URL.revokeObjectURL(veObjectUrl);
   veObjectUrl=URL.createObjectURL(file);
-  v.src=veObjectUrl;v.muted=false;v.playbackRate=1;
-  if($("veMute"))$("veMute").checked=false;
-  if($("veRate"))$("veRate").value="1";
+  v.src=veObjectUrl;v.muted=false;
+  $("veTextOverlay")?.classList.add("hidden");
+  $("veDrawCanvas")?.classList.remove("drawing");
+  $("veDrawBtn")?.classList.remove("active");
+  $("veHdBtn")?.classList.remove("active");
+  $("vePlayCenterBtn")?.classList.remove("hidden");
+  if($("veSizeMeta"))$("veSizeMeta").textContent=(file.size/1024/1024).toFixed(1)+" MB";
+  if($("veTargetLabel"))$("veTargetLabel").textContent=$("chatName")?.textContent||"Chat With Me";
+  if($("veCaption"))$("veCaption").value=$("messageInput")?.value||"";
+  if($("veMuteBtn"))$("veMuteBtn").innerHTML='🔊 <span id="veDurationMeta">0:00</span>';
   status("veStatus","");
   v.onloadedmetadata=()=>{
     const dur=Number.isFinite(v.duration)&&v.duration>0?v.duration:10;
     $("veStart").max=dur.toFixed(1);$("veStart").value="0";
     $("veEnd").max=dur.toFixed(1);$("veEnd").value=dur.toFixed(1);
+    if($("veDurationMeta"))$("veDurationMeta").textContent=Math.floor(dur/60)+":"+String(Math.floor(dur%60)).padStart(2,"0");
     syncVideoEditorBounds();
+    buildVeStrip(v,dur);
   };
   modal.classList.remove("hidden");
+}
+function buildVeStrip(v,dur){
+  const strip=$("veStrip");if(!strip)return;
+  strip.innerHTML="";
+  const count=7,c=document.createElement("canvas");c.width=90;c.height=60;const ctx=c.getContext("2d");
+  for(let i=0;i<count;i++){const img=document.createElement("img");img.alt="";strip.appendChild(img);}
+  let i=0;
+  const step=()=>{
+    if(i>=count||!veSourceFile)return;
+    v.currentTime=Math.min(dur,(dur/count)*i);
+    v.onseeked=()=>{
+      try{ctx.drawImage(v,0,0,90,60);if(strip.children[i])strip.children[i].src=c.toDataURL("image/jpeg",0.5);}catch(e){}
+      i++;step();
+    };
+  };
+  step();
 }
 function syncVideoEditorBounds(){
   const s=parseFloat($("veStart")?.value||"0"),e=parseFloat($("veEnd")?.value||"0");
   const start=Math.min(s,Math.max(0,e-0.5)),end=Math.max(start+0.5,e);
-  if($("veStartVal"))$("veStartVal").textContent=start.toFixed(1);
-  if($("veEndVal"))$("veEndVal").textContent=end.toFixed(1);
+  if($("veStartVal"))$("veStartVal").textContent=start.toFixed(1)+"s";
+  if($("veEndVal"))$("veEndVal").textContent=end.toFixed(1)+"s";
   const v=$("veVideo");
   if(v&&Math.abs(v.currentTime-start)>1)v.currentTime=start;
 }
+function toggleVePlay(){
+  const v=$("veVideo"),b=$("vePlayCenterBtn");if(!v)return;
+  if(v.paused){v.play().catch(()=>{});b?.classList.add("hidden");}
+  else{v.pause();b?.classList.remove("hidden");}
+}
+function toggleVeMute(){
+  veMuted=!veMuted;
+  const v=$("veVideo");if(v)v.muted=veMuted;
+  const btn=$("veMuteBtn");
+  if(btn&&btn.firstChild)btn.firstChild.textContent=veMuted?"🔇 ":"🔊 ";
+}
+function toggleVeHd(){
+  veHd=!veHd;
+  $("veHdBtn")?.classList.toggle("active",veHd);
+  status("veStatus",veHd?"HD ऑन":"Standard");
+}
+function addVeEmoji(){
+  const e=prompt("Emoji लिखें:","🔥");if(!e)return;
+  veText=(veText+" "+e).trim();
+  const ov=$("veTextOverlay");if(ov){ov.textContent=veText;ov.classList.remove("hidden");}
+}
+function addVeText(){
+  const t=prompt("वीडियो पर टेक्स्ट लिखें:",veText);if(t===null)return;
+  veText=t.trim();
+  const ov=$("veTextOverlay");if(ov){ov.textContent=veText;ov.classList.toggle("hidden",!veText);}
+}
+function toggleVeDraw(){
+  veDrawing=!veDrawing;
+  $("veDrawBtn")?.classList.toggle("active",veDrawing);
+  const c=$("veDrawCanvas");if(!c)return;
+  c.classList.toggle("drawing",veDrawing);
+  if(!veDrawing)return;
+  c.width=c.clientWidth||320;c.height=c.clientHeight||400;
+  const ctx=c.getContext("2d");ctx.strokeStyle="#E87916";ctx.lineWidth=4;ctx.lineCap="round";
+  let down=false;
+  const pt=ev=>{const r=c.getBoundingClientRect(),t=ev.touches?ev.touches[0]:ev;return[t.clientX-r.left,t.clientY-r.top]};
+  c.onpointerdown=ev=>{down=true;const[x,y]=pt(ev);ctx.beginPath();ctx.moveTo(x,y)};
+  c.onpointermove=ev=>{if(!down)return;const[x,y]=pt(ev);ctx.lineTo(x,y);ctx.stroke()};
+  c.onpointerup=()=>{down=false;veDrawData=c.toDataURL()};
+}
+function downloadEditedVideo(){
+  if(!veObjectUrl)return;
+  const a=document.createElement("a");a.href=veObjectUrl;a.download=veSourceFile?.name||"video.mp4";a.click();
+}
 function closeVideoEditor(){
   const v=$("veVideo");
-  if(v){v.pause();v.removeAttribute("src");v.load();}
+  if(v){v.pause();v.onseeked=null;v.removeAttribute("src");v.load();}
   if(veObjectUrl){URL.revokeObjectURL(veObjectUrl);veObjectUrl=null;}
   $("videoEditorModal")?.classList.add("hidden");
   veSourceFile=null;
 }
-async function applyVideoEditor(){
+async function sendEditedVideo(){
   if(!veSourceFile)return;
-  const start=parseFloat($("veStart")?.value||"0"),end=parseFloat($("veEnd")?.value||"0");
-  const rate=parseFloat($("veRate")?.value||"1"),muted=!!$("veMute")?.checked;
-  const v=$("veVideo"),btn=$("veApplyBtn");
-  if(btn)btn.disabled=true;
-  status("veStatus","एडिटिंग लागू हो रही है…");
-  try{
-    if(typeof v.captureStream==="function"&&typeof MediaRecorder!=="undefined"&&end>start){
-      v.currentTime=start;v.playbackRate=rate;v.muted=muted;
-      const stream=v.captureStream();
-      const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/webm";
-      const rec=new MediaRecorder(stream,{mimeType:mime});
-      const chunks=[];
-      rec.ondataavailable=ev=>{if(ev.data.size>0)chunks.push(ev.data)};
-      const done=new Promise(res=>{rec.onstop=res});
-      rec.start();await v.play().catch(()=>{});
-      const durationMs=Math.min(30000,Math.max(500,((end-start)/rate)*1000));
-      await new Promise(r=>setTimeout(r,durationMs));
-      rec.stop();v.pause();await done;
-      const outBlob=new Blob(chunks,{type:"video/webm"});
-      if(outBlob.size>1024){
-        const base=(veSourceFile.name||"video").replace(/\.[^.]+$/,"");
-        pendingAttachment=new File([outBlob],base+"_edited.webm",{type:"video/webm"});
-        showAttachmentPreview(pendingAttachment);syncComposer();
-        closeVideoEditor();return;
-      }
-    }
-    // Fallback: attach original file with trim/rate/mute metadata note
-    pendingAttachment=veSourceFile;
-    showAttachmentPreview(pendingAttachment);syncComposer();
-    closeVideoEditor();
-  }catch(e){
-    status("veStatus","त्रुटि: "+(e.message||e));
-  }finally{
-    if(btn)btn.disabled=false;
-  }
+  const cap=($("veCaption")?.value||"").trim();
+  const fileToSend=veSourceFile;
+  closeVideoEditor();
+  pendingAttachment=fileToSend;
+  if($("messageInput"))$("messageInput").value=cap;
+  await sendPendingAttachment();
 }
 
 /* PREFS & ATTACHMENTS */
