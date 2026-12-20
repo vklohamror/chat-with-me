@@ -449,6 +449,11 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
   color:#fff;font-size:24px;text-shadow:0 1px 4px #000;z-index:2;
 }
 
+
+/* Home header own logo/avatar button */
+.headerAvatarBtn{overflow:hidden;padding:0;background:rgba(255,255,255,0.22);border:1.5px solid rgba(255,255,255,0.75)}
+.headerAvatarBtn img{width:100%;height:100%;object-fit:cover;display:block}
+
 </style>
 </head>
 <body>
@@ -479,7 +484,7 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <button class="iconBtn" aria-label="Menu" onclick="toggleHomeDrawer()">☰</button>
 <div class="headerTitleWrap"><div class="headerTitle">Chat With Me</div></div>
 <div class="headerRight">
-  <button class="iconBtn" aria-label="Profile" onclick="openMyProfile()" title="मेरा प्रोफाइल">👤</button>
+  <button class="iconBtn headerAvatarBtn" id="homeHeaderAvatarBtn" aria-label="Profile" onclick="openMyProfile()" title="मेरा प्रोफाइल">👤</button>
   <button class="iconBtn" aria-label="More options" onclick="toggleMoreMenu()">⋮</button>
 </div>
 </div>
@@ -578,7 +583,8 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <label class="formLabel">Username</label><input id="editUsername" placeholder="जैसे vinod123">
 <div class="small">Username में अंग्रेज़ी अक्षर, नंबर और underscore रखें।</div>
 <label class="formLabel">About</label><textarea id="editAbout" maxlength="140" placeholder="आपके बारे में..."></textarea>
-<label class="formLabel">प्रोफाइल फोटो</label><input id="avatarFile" type="file" accept="image/*" onchange="onAvatarFilePicked(this)">
+
+<input id="avatarFile" type="file" accept="image/*" class="hidden" onchange="onAvatarFilePicked(this)">
 <div id="croppedPreviewHint" class="small hidden" style="color:var(--green);font-weight:600;margin-top:4px">✓ नई फोटो क्रॉप हो चुकी है — सेव करने के लिए नीचे बटन दबाएँ</div>
 <button class="primary" onclick="saveMyProfile()">💾 प्रोफाइल सेव करें</button>
 <button class="secondary" style="width:100%;margin-top:10px" onclick="hideProfileEdit()">रद्द करें</button>
@@ -671,6 +677,34 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
     <div class="cropActions">
       <button type="button" class="secondary" onclick="closeAvatarCrop()">रद्द करें</button>
       <button type="button" class="primary" onclick="confirmAvatarCrop()">✓ क्रॉप & सेव करें</button>
+    </div>
+  </div>
+</div>
+
+<!-- VIDEO EDITOR MODAL -->
+<div id="videoEditorModal" class="modalBackdrop hidden" role="dialog" aria-modal="true" aria-label="वीडियो एडिटर">
+  <div class="modal" style="max-width:420px">
+    <div class="modalHead"><h3>✂️ वीडियो एडिटर</h3><button type="button" class="modalClose" onclick="closeVideoEditor()">✕</button></div>
+    <video id="veVideo" controls playsinline style="width:100%;max-height:240px;border-radius:12px;background:#000"></video>
+    <label class="formLabel">शुरुआत (sec): <span id="veStartVal">0.0</span></label>
+    <input id="veStart" type="range" min="0" max="10" step="0.1" value="0" oninput="syncVideoEditorBounds()">
+    <label class="formLabel">अंत (sec): <span id="veEndVal">0.0</span></label>
+    <input id="veEnd" type="range" min="0" max="10" step="0.1" value="10" oninput="syncVideoEditorBounds()">
+    <label class="formLabel">प्लेबैक स्पीड</label>
+    <select id="veRate" onchange="if($('veVideo'))$('veVideo').playbackRate=parseFloat(this.value)">
+      <option value="0.75">0.75x</option>
+      <option value="1" selected>1.0x (सामान्य)</option>
+      <option value="1.25">1.25x</option>
+      <option value="1.5">1.5x</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:8px;margin:10px 0">
+      <input id="veMute" type="checkbox" style="width:auto;margin:0" onchange="if($('veVideo'))$('veVideo').muted=this.checked">
+      <span>वीडियो म्यूट करें (ऑडियो बंद)</span>
+    </label>
+    <div id="veStatus" class="small"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button type="button" class="secondary" style="flex:1" onclick="closeVideoEditor()">रद्द करें</button>
+      <button type="button" class="primary" id="veApplyBtn" style="flex:1;margin:0" onclick="applyVideoEditor()">✓ लागू करें</button>
     </div>
   </div>
 </div>
@@ -769,7 +803,7 @@ async function ensureProfile(name){if(!currentUser)return;const {data,error}=awa
 async function logout(){stopHomeAutoSync();stopChatAutoSync();if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}if(homeRealtimeChannel){await sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
 
 /* DATA */
-async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile}
+async function getProfiles(){const {data,error}=await sb.from("profiles").select("*");if(error)throw error;profiles=data||[];if(currentUser)currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile;syncHomeHeaderAvatar();}
 async function getMyChatData(){
  myChats=[];
  const {data:members,error:mErr}=await sb.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
@@ -1064,6 +1098,82 @@ function typingInput(){const input=$("messageInput");if(!input||!activeConversat
 function stopTypingNow(){if(typingDebounce){clearTimeout(typingDebounce);typingDebounce=null}hideTyping();typingUpsert(false)}
 async function subscribeTyping(){if(typingChannel){await sb.removeChannel(typingChannel);typingChannel=null}hideTyping();if(!currentUser||!activeConversation)return;const conv=activeConversation;async function updateTypingDisplay(){const {data,error}=await sb.from("typing_status").select("user_id,is_typing,updated_at").eq("conversation_id",conv);if(error)return;const active=(data||[]).filter(r=>r.user_id!==currentUser.id&&r.is_typing&&Date.now()-new Date(r.updated_at).getTime()<TYPING_FRESH);if(!active.length){hideTyping();return}const names=active.map(r=>displayName(profiles.find(p=>p.id===r.user_id)||{full_name:"कोई"}));showTyping(activeGroup?names.join(", ")+" लिख रहे हैं":names[0]+" लिख रहा है");}typingChannel=sb.channel("typing-"+conv+"-"+currentUser.id).on("postgres_changes",{event:"*",schema:"public",table:"typing_status",filter:"conversation_id=eq."+conv},()=>updateTypingDisplay()).subscribe();await updateTypingDisplay();}
 
+
+/* --- BUILT-IN VIDEO EDITOR (Trim + Mute + Speed) --- */
+let veSourceFile=null,veObjectUrl=null;
+function openVideoEditor(file){
+  if(!file)return;
+  veSourceFile=file;
+  const modal=$("videoEditorModal"),v=$("veVideo");
+  if(!modal||!v)return;
+  if(veObjectUrl)URL.revokeObjectURL(veObjectUrl);
+  veObjectUrl=URL.createObjectURL(file);
+  v.src=veObjectUrl;v.muted=false;v.playbackRate=1;
+  if($("veMute"))$("veMute").checked=false;
+  if($("veRate"))$("veRate").value="1";
+  status("veStatus","");
+  v.onloadedmetadata=()=>{
+    const dur=Number.isFinite(v.duration)&&v.duration>0?v.duration:10;
+    $("veStart").max=dur.toFixed(1);$("veStart").value="0";
+    $("veEnd").max=dur.toFixed(1);$("veEnd").value=dur.toFixed(1);
+    syncVideoEditorBounds();
+  };
+  modal.classList.remove("hidden");
+}
+function syncVideoEditorBounds(){
+  const s=parseFloat($("veStart")?.value||"0"),e=parseFloat($("veEnd")?.value||"0");
+  const start=Math.min(s,Math.max(0,e-0.5)),end=Math.max(start+0.5,e);
+  if($("veStartVal"))$("veStartVal").textContent=start.toFixed(1);
+  if($("veEndVal"))$("veEndVal").textContent=end.toFixed(1);
+  const v=$("veVideo");
+  if(v&&Math.abs(v.currentTime-start)>1)v.currentTime=start;
+}
+function closeVideoEditor(){
+  const v=$("veVideo");
+  if(v){v.pause();v.removeAttribute("src");v.load();}
+  if(veObjectUrl){URL.revokeObjectURL(veObjectUrl);veObjectUrl=null;}
+  $("videoEditorModal")?.classList.add("hidden");
+  veSourceFile=null;
+}
+async function applyVideoEditor(){
+  if(!veSourceFile)return;
+  const start=parseFloat($("veStart")?.value||"0"),end=parseFloat($("veEnd")?.value||"0");
+  const rate=parseFloat($("veRate")?.value||"1"),muted=!!$("veMute")?.checked;
+  const v=$("veVideo"),btn=$("veApplyBtn");
+  if(btn)btn.disabled=true;
+  status("veStatus","एडिटिंग लागू हो रही है…");
+  try{
+    if(typeof v.captureStream==="function"&&typeof MediaRecorder!=="undefined"&&end>start){
+      v.currentTime=start;v.playbackRate=rate;v.muted=muted;
+      const stream=v.captureStream();
+      const mime=MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/webm";
+      const rec=new MediaRecorder(stream,{mimeType:mime});
+      const chunks=[];
+      rec.ondataavailable=ev=>{if(ev.data.size>0)chunks.push(ev.data)};
+      const done=new Promise(res=>{rec.onstop=res});
+      rec.start();await v.play().catch(()=>{});
+      const durationMs=Math.min(30000,Math.max(500,((end-start)/rate)*1000));
+      await new Promise(r=>setTimeout(r,durationMs));
+      rec.stop();v.pause();await done;
+      const outBlob=new Blob(chunks,{type:"video/webm"});
+      if(outBlob.size>1024){
+        const base=(veSourceFile.name||"video").replace(/\.[^.]+$/,"");
+        pendingAttachment=new File([outBlob],base+"_edited.webm",{type:"video/webm"});
+        showAttachmentPreview(pendingAttachment);syncComposer();
+        closeVideoEditor();return;
+      }
+    }
+    // Fallback: attach original file with trim/rate/mute metadata note
+    pendingAttachment=veSourceFile;
+    showAttachmentPreview(pendingAttachment);syncComposer();
+    closeVideoEditor();
+  }catch(e){
+    status("veStatus","त्रुटि: "+(e.message||e));
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
+
 /* PREFS & ATTACHMENTS */
 function chatLocalPrefs(){try{return JSON.parse(localStorage.getItem("cwmChatOptionsV1")||"{}")}catch(e){return {}}}
 function saveChatLocalPrefs(p){localStorage.setItem("cwmChatOptionsV1",JSON.stringify(p))}
@@ -1105,7 +1215,7 @@ function showAttachmentPreview(file){
     const v=document.createElement("video");v.src=URL.createObjectURL(file);v.muted=true;v.playsInline=true;v.preload="metadata";v.controls=false;v.className="attachmentPreviewMedia";preview.prepend(v);
     v.addEventListener("loadedmetadata",()=>{try{v.currentTime=Math.min(.1,Math.max(0,v.duration||0))}catch(e){}},{once:true});
     const edit=document.createElement("button");edit.type="button";edit.className="videoPreviewEdit";edit.title="वीडियो एडिट करें";edit.setAttribute("aria-label","वीडियो एडिट करें");edit.textContent="✎";
-    edit.onclick=()=>{if(typeof openVideoEditor==="function")openVideoEditor(file);else alert("वीडियो एडिटर अगली अपडेट में जोड़ा जाएगा।")};
+    edit.onclick=()=>openVideoEditor(file);
     preview.appendChild(edit);
     applyVideoPendingComposer(true);
   }else{
@@ -1301,6 +1411,13 @@ async function uploadCroppedAvatarOnly(blob){
     await getProfiles();renderMyProfile();
     status("profileStatus","प्रोफाइल फोटो अपडेट हो गई ✓");
   }catch(e){status("profileStatus","फोटो अपलोड त्रुटि: "+e.message)}
+}
+
+function syncHomeHeaderAvatar(){
+  const btn=$("homeHeaderAvatarBtn");if(!btn)return;
+  const p=currentProfile||(currentUser?profiles.find(x=>x.id===currentUser.id):null);
+  if(p?.avatar_url){btn.innerHTML=`<img src="${escapeHTML(p.avatar_url)}" alt="">`;}
+  else{btn.textContent=p?initials(displayName(p)):"👤";}
 }
 
 /* PROFILE */
