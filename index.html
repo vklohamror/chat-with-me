@@ -1179,10 +1179,10 @@ function openAccountPasswordReset(){
     </div>
 
     <label class="formLabel">New Password</label>
-    <input id="pinResetNewPassword" type="password" autocomplete="new-password" placeholder="नया Password डालें">
+    <input id="pinResetNewPassword" type="password" autocomplete="new-password" placeholder="नया Password / 6-digit PIN डालें">
 
     <label class="formLabel">Confirm Password</label>
-    <input id="pinResetConfirmPassword" type="password" autocomplete="new-password" placeholder="नया Password दोबारा डालें">
+    <input id="pinResetConfirmPassword" type="password" autocomplete="new-password" placeholder="नया Password / 6-digit PIN दोबारा डालें">
 
     <div id="pinResetStatus" class="status"></div>
     <button type="button" class="primary" id="pinResetSubmitBtn" onclick="submitAccountPasswordReset()">✓ Password Change करें</button>
@@ -1270,7 +1270,16 @@ async function submitAccountPasswordReset(){
     if(uErr)throw uErr;
     if(uData?.user)currentUser=uData.user;
 
-    if(st)st.textContent="Password सफलतापूर्वक बदल गया ✓";
+    if(/^\d{6}$/.test(newPass)){
+      localStorage.removeItem("cwmPrivatePinSaltV1");
+      localStorage.removeItem(PRIVATE_PIN_KEY);
+      const newPinHash=await hashPrivatePin(newPass);
+      localStorage.setItem(PRIVATE_PIN_KEY,newPinHash);
+      privateUnlocked=false;
+      if(st)st.textContent="Password और Private Chat PIN दोनों बदल गए ✓";
+    }else{
+      if(st)st.textContent="Account Password बदल गया ✓ (Private PIN बदलने के लिए ठीक 6 अंकों का PIN रखें)";
+    }
     setTimeout(()=>openPrivateChats(),900);
   }catch(e){
     if(st)st.textContent=e.message||String(e);
