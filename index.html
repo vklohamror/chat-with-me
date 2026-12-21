@@ -562,6 +562,27 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 .pinRowBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
 .pinRowBtns button{flex:1;min-width:120px;}
 
+
+/* --- v11: PIN box Forgot Password + Old Password / OTP Switcher --- */
+.pinForgotLinkBtn{
+  border:0;background:transparent;color:var(--orange);font-size:13px;font-weight:700;
+  padding:4px 2px;text-align:left;width:fit-content;margin-top:2px;
+}
+.pinForgotLinkBtn:hover{text-decoration:underline;}
+.pinVerifyModeBar{
+  display:flex;gap:6px;background:#F3F4F6;padding:4px;border-radius:12px;margin:4px 0 8px;
+}
+.pinVerifyModeBtn{
+  flex:1;border:0;background:transparent;color:var(--muted);font-size:12.5px;font-weight:700;
+  padding:8px 10px;border-radius:9px;
+}
+.pinVerifyModeBtn.active{
+  background:#FFFFFF;color:var(--deep);box-shadow:0 1px 4px rgba(0,0,0,0.08);
+}
+.pinOtpRow{display:flex;gap:8px;align-items:center;}
+.pinOtpRow input{flex:1;margin:0;}
+.pinOtpRow button{flex:0 0 auto;padding:12px 12px;font-size:12.5px;white-space:nowrap;}
+
 </style>
 </head>
 <body>
@@ -1025,6 +1046,7 @@ window.addEventListener("online",()=>{
 
 /* TABS */
 function showTab(tab,fromBack=false){
+if(tab!=="chats"&&chatFilter==="private")lockPrivateChats();
 const validTabs=["chats","users","status","groups","calls"];
 if(!validTabs.includes(tab))return;
 closeHeaderMenus();
@@ -1051,7 +1073,17 @@ let privateUnlocked=false,privateAutoLockTimer=null;
 function normalizedMeta(meta){const old=meta||{};let cats=Array.isArray(old.categories)?old.categories.slice():[];if(old.category&&!cats.includes(old.category))cats.push(old.category);if(old.favorite&&!cats.includes("favorites"))cats.push("favorites");cats=cats.filter(x=>["personal","work","favorites","private"].includes(x));if(!cats.length&&!Array.isArray(old.categories)&&!old.category&&!old.favorite)cats=["personal"];return{categories:[...new Set(cats)],favorite:cats.includes("favorites")||!!old.favorite}}
 function chatMetaFor(chat){const key=chat.conversation.id,meta=getChatMeta();return normalizedMeta(meta[key])}
 function saveChatMetaEntry(id,meta){const all=getChatMeta();all[id]=normalizedMeta(meta);saveChatMeta(all)}
-function setChatFilter(filter){chatFilter=filter;const names={all:"chatFilterAll",personal:"chatFilterPersonal",work:"chatFilterWork",favorites:"chatFilterFavorites",private:"chatFilterPrivate"};Object.entries(names).forEach(([k,id])=>$(id)?.classList.toggle("active",k===filter));renderChats()}
+function lockPrivateChats(){
+  privateUnlocked=false;
+  if(privateAutoLockTimer){clearTimeout(privateAutoLockTimer);privateAutoLockTimer=null;}
+}
+function setChatFilter(filter){
+  if(chatFilter==="private"&&filter!=="private")lockPrivateChats();
+  chatFilter=filter;
+  const names={all:"chatFilterAll",personal:"chatFilterPersonal",work:"chatFilterWork",favorites:"chatFilterFavorites",private:"chatFilterPrivate"};
+  Object.entries(names).forEach(([k,id])=>$(id)?.classList.toggle("active",k===filter));
+  renderChats();
+}
 function toggleChatFavorite(conversationId){const meta=getChatMeta(),entry=normalizedMeta(meta[conversationId]);entry.categories=entry.categories.includes("favorites")?entry.categories.filter(x=>x!=="favorites"):[...entry.categories,"favorites"];meta[conversationId]=entry;saveChatMeta(meta);renderChats()}
 function toggleChatCategory(conversationId){const meta=getChatMeta(),entry=normalizedMeta(meta[conversationId]);entry.categories=entry.categories.includes("work")?entry.categories.filter(x=>x!=="work"):[...entry.categories,"work"];meta[conversationId]=entry;saveChatMeta(meta);renderChats()}
 function getChatListForFilter(){const q=($("searchInput")?.value||"").trim().toLowerCase();return myChats.filter(c=>{
@@ -1098,12 +1130,144 @@ function openPrivateChats(){
     <p class="small">अपनी Private Chats देखने के लिए 6-digit PIN डालें।</p>
     <label class="formLabel">6-digit PIN</label>
     <input id="privateUnlockPinInput" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="******" onkeydown="if(event.key==='Enter')verifyPrivateUnlockPin()">
+    <button type="button" class="pinForgotLinkBtn" onclick="openAccountPasswordReset()">Forgot Password?</button>
     <div id="privateUnlockStatus" class="status"></div>
     <button type="button" class="primary" onclick="verifyPrivateUnlockPin()">🔓 अनलॉक करें</button>
     <button type="button" class="secondary" onclick="openPrivatePinSetup()">🔑 PIN बदलें / जनरेट करें</button>
   </div>`;
   $("quickMenuModal").classList.remove("hidden");
   setTimeout(()=>$("privateUnlockPinInput")?.focus(),60);
+}
+
+let pinResetVerifyMode="old";
+let pinResetOtpSentTo="";
+function openAccountPasswordReset(){
+  pinResetVerifyMode="old";
+  pinResetOtpSentTo="";
+  const accountEmail=currentUser?.email||"";
+  const accountPhone=currentUser?.phone||"";
+  const targetLabel=accountEmail||accountPhone||"रजिस्टर्ड Email / Mobile";
+  const c=$("quickMenuContent");
+  $("quickMenuTitle").textContent="🔑 Password Reset";
+  c.innerHTML=`<div class="pinSetupBox">
+    <div class="pinVerifyModeBar" role="tablist">
+      <button type="button" class="pinVerifyModeBtn active" id="pinModeOldBtn" onclick="switchPinResetMode('old')">Old Password</button>
+      <button type="button" class="pinVerifyModeBtn" id="pinModeOtpBtn" onclick="switchPinResetMode('otp')">OTP</button>
+    </div>
+
+    <div id="pinOldPassSection">
+      <label class="formLabel">Old Password</label>
+      <input id="pinResetOldPassword" type="password" autocomplete="current-password" placeholder="पुराना Password डालें (OTP ज़रूरी नहीं)">
+    </div>
+
+    <div id="pinOtpSection" class="hidden">
+      <label class="formLabel">OTP (${escapeHTML(targetLabel)})</label>
+      <div class="pinOtpRow">
+        <input id="pinResetOtpCode" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="OTP कोड डालें">
+        <button type="button" class="secondary" id="pinSendOtpBtn" onclick="sendPinResetOtp()">OTP भेजें</button>
+      </div>
+      <div class="small" style="margin-top:4px">OTP आपके अकाउंट के Email/Mobile (${escapeHTML(targetLabel)}) पर भेजा जाएगा।</div>
+    </div>
+
+    <label class="formLabel">New Password</label>
+    <input id="pinResetNewPassword" type="password" autocomplete="new-password" placeholder="नया Password डालें">
+
+    <label class="formLabel">Confirm Password</label>
+    <input id="pinResetConfirmPassword" type="password" autocomplete="new-password" placeholder="नया Password दोबारा डालें">
+
+    <div id="pinResetStatus" class="status"></div>
+    <button type="button" class="primary" id="pinResetSubmitBtn" onclick="submitAccountPasswordReset()">✓ Password Change करें</button>
+    <button type="button" class="secondary" onclick="openPrivateChats()">← वापस PIN Box पर जाएँ</button>
+  </div>`;
+  $("quickMenuModal").classList.remove("hidden");
+  setTimeout(()=>$("pinResetOldPassword")?.focus(),60);
+}
+
+function switchPinResetMode(mode){
+  pinResetVerifyMode=mode==="otp"?"otp":"old";
+  $("pinModeOldBtn")?.classList.toggle("active",pinResetVerifyMode==="old");
+  $("pinModeOtpBtn")?.classList.toggle("active",pinResetVerifyMode==="otp");
+  $("pinOldPassSection")?.classList.toggle("hidden",pinResetVerifyMode!=="old");
+  $("pinOtpSection")?.classList.toggle("hidden",pinResetVerifyMode!=="otp");
+  status("pinResetStatus","");
+  if(pinResetVerifyMode==="old")setTimeout(()=>$("pinResetOldPassword")?.focus(),40);
+  else setTimeout(()=>$("pinResetOtpCode")?.focus(),40);
+}
+
+async function sendPinResetOtp(){
+  const st=$("pinResetStatus");
+  const btn=$("pinSendOtpBtn");
+  const email=(currentUser?.email||"").trim();
+  const phone=(currentUser?.phone||"").trim();
+  if(!email&&!phone){
+    if(st)st.textContent="अकाउंट में Email या Phone नंबर नहीं मिला।";
+    return;
+  }
+  if(btn)btn.disabled=true;
+  if(st)st.textContent="OTP भेजा जा रहा है...";
+  try{
+    if(email){
+      const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+      if(error)throw error;
+      pinResetOtpSentTo=email;
+      if(st)st.textContent="OTP आपके Gmail/Email ("+email+") पर भेज दिया गया है।";
+    }else{
+      const {error}=await sb.auth.signInWithOtp({phone,options:{shouldCreateUser:false}});
+      if(error)throw error;
+      pinResetOtpSentTo=phone;
+      if(st)st.textContent="OTP आपके मोबाइल नंबर ("+phone+") पर भेज दिया गया है।";
+    }
+  }catch(e){
+    if(st)st.textContent="OTP त्रुटि: "+(e.message||e);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
+
+async function submitAccountPasswordReset(){
+  const st=$("pinResetStatus");
+  const btn=$("pinResetSubmitBtn");
+  const newPass=($("pinResetNewPassword")?.value||"");
+  const confirmPass=($("pinResetConfirmPassword")?.value||"");
+
+  if(newPass.length<6){if(st)st.textContent="New Password कम से कम 6 अक्षरों का होना चाहिए।";return;}
+  if(newPass!==confirmPass){if(st)st.textContent="New Password और Confirm Password मेल नहीं खाते।";return;}
+
+  if(btn)btn.disabled=true;
+  if(st)st.textContent="जाँच हो रही है...";
+
+  try{
+    if(pinResetVerifyMode==="old"){
+      const oldPass=($("pinResetOldPassword")?.value||"");
+      const accountEmail=(currentUser?.email||"").trim();
+      if(!oldPass){throw new Error("कृपया Old Password डालें।");}
+      if(!accountEmail){throw new Error("Old Password से सत्यापन के लिए Email उपलब्ध नहीं है, OTP विकल्प चुनें।");}
+      const {error:reauthErr}=await sb.auth.signInWithPassword({email:accountEmail,password:oldPass});
+      if(reauthErr)throw new Error("Old Password गलत है।");
+    }else{
+      const otpCode=($("pinResetOtpCode")?.value||"").trim();
+      const email=(currentUser?.email||"").trim();
+      const phone=(currentUser?.phone||"").trim();
+      if(!otpCode){throw new Error("कृपया OTP कोड डालें।");}
+      const verifyPayload=email
+        ?{email,token:otpCode,type:"email"}
+        :{phone,token:otpCode,type:"sms"};
+      const {data:vData,error:vErr}=await sb.auth.verifyOtp(verifyPayload);
+      if(vErr)throw new Error("OTP सत्यापन असफल: "+(vErr.message||vErr));
+      if(vData?.user)currentUser=vData.user;
+    }
+
+    const {data:uData,error:uErr}=await sb.auth.updateUser({password:newPass});
+    if(uErr)throw uErr;
+    if(uData?.user)currentUser=uData.user;
+
+    if(st)st.textContent="Password सफलतापूर्वक बदल गया ✓";
+    setTimeout(()=>openPrivateChats(),900);
+  }catch(e){
+    if(st)st.textContent=e.message||String(e);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
 }
 async function verifyPrivateUnlockPin(){
   const input=($("privateUnlockPinInput")?.value||"").trim();
@@ -1588,7 +1752,7 @@ async function editMessage(id){const node=document.querySelector(`[data-message-
 async function deleteMessage(id){if(!confirm("मैसेज डिलीट करें?"))return;const {error}=await sb.from("messages").delete().eq("id",id);if(!error)await loadMessages()}
 async function forwardMessage(id){const {data:msg}=await sb.from("messages").select("*").eq("id",id).single();if(!msg)return;const targets=profiles.filter(p=>p.id!==currentUser.id);const options=targets.map((p,i)=>`${i+1}. ${displayName(p)}`).join("\n");const choice=prompt("किसको Forward करें? नंबर लिखें:\n"+options);const index=parseInt(choice,10)-1;if(isNaN(index)||index<0||index>=targets.length)return;const peer=targets[index];let targetConv=await findExistingChat(peer.id);if(!targetConv){const {data:c}=await sb.from("conversations").insert({created_by:currentUser.id,is_group:false}).select().single();targetConv=c.id;await sb.from("conversation_members").insert([{conversation_id:targetConv,user_id:currentUser.id},{conversation_id:targetConv,user_id:peer.id}])}await sb.from("messages").insert({conversation_id:targetConv,sender_id:currentUser.id,content:"↗ Forwarded: "+msg.content,message_type:"text"});alert("Forward हो गया!")}
 function startReceiptRealtime(){if(!currentUser)return;if(deliveryChannel)sb.removeChannel(deliveryChannel);if(receiptChannel)sb.removeChannel(receiptChannel);deliveryChannel=sb.channel("delivery-"+currentUser.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},async payload=>{const m=payload.new;if(!m||m.sender_id===currentUser.id)return;await saveDelivered(m.id);if(activeConversation===m.conversation_id)await saveRead(m.id)}).subscribe();receiptChannel=sb.channel("receipt-updates-"+currentUser.id).on("postgres_changes",{event:"*",schema:"public",table:"message_receipts"},payload=>{const r=payload.new;if(!r)return;receiptCache[r.message_id]={delivered_at:r.delivered_at,read_at:r.read_at};refreshMessageTicks(r.message_id)}).subscribe()}
-async function backHome(){stopChatAutoSync();stopTypingNow();clearReplyTarget();if(typingChannel){await sb.removeChannel(typingChannel);typingChannel=null}if(messageChannel){await sb.removeChannel(messageChannel);messageChannel=null}activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];receiptCache={};await loadHome();showTab(chatOriginTab||"chats",true);}
+async function backHome(){lockPrivateChats();stopChatAutoSync();stopTypingNow();clearReplyTarget();if(typingChannel){await sb.removeChannel(typingChannel);typingChannel=null}if(messageChannel){await sb.removeChannel(messageChannel);messageChannel=null}activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];receiptCache={};await loadHome();showTab(chatOriginTab||"chats",true);}
 
 
 /* --- BUILT-IN IMAGE CROPPER (HTML5 Canvas) --- */
@@ -1738,7 +1902,7 @@ async function deleteStatus(id){if(!confirm("Status हटाएँ?"))return;aw
 
 /* MENUS, SETTINGS, PRIVACY, STARRED & ACCOUNT CHANGE OTP */
 function closeHeaderMenus(){["homeDrawer","homeMoreMenu","menuBackdrop"].forEach(id=>$(id).classList.add("hidden"))}
-function toggleHomeDrawer(){const el=$("homeDrawer"),was=el.classList.contains("hidden");closeHeaderMenus();if(was){el.classList.remove("hidden");$("menuBackdrop").classList.remove("hidden")}}
+function toggleHomeDrawer(){if(chatFilter==="private")lockPrivateChats();const el=$("homeDrawer"),was=el.classList.contains("hidden");closeHeaderMenus();if(was){el.classList.remove("hidden");$("menuBackdrop").classList.remove("hidden")}}
 function toggleMoreMenu(){const el=$("homeMoreMenu"),was=el.classList.contains("hidden");closeHeaderMenus();if(was){el.classList.remove("hidden");$("menuBackdrop").classList.remove("hidden")}}
 function closeQuickMenu(){$("quickMenuModal").classList.add("hidden")}
 function openQuickMenu(type){const title=$("quickMenuTitle"),content=$("quickMenuContent");const prefKey="cwmMenuPrefsV1";let prefs={};try{prefs=JSON.parse(localStorage.getItem(prefKey)||"{}")}catch(e){}
