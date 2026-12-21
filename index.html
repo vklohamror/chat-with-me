@@ -583,6 +583,15 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 .pinOtpRow input{flex:1;margin:0;}
 .pinOtpRow button{flex:0 0 auto;padding:12px 12px;font-size:12.5px;white-space:nowrap;}
 
+
+/* --- v12: Clean OTP button above input + remove bottom close buttons in PIN modals --- */
+.pinOtpStack{display:flex;flex-direction:column;gap:8px;}
+.pinOtpSendFullBtn{
+  width:100%;border:0;border-radius:12px;padding:11px 14px;
+  background:linear-gradient(135deg,#15803D,#16A34A);color:#fff;font-weight:700;font-size:14px;
+}
+#quickMenuModal.pin-modal-clean .quickCard > button.secondary:last-child{display:none !important;}
+
 </style>
 </head>
 <body>
@@ -1133,8 +1142,8 @@ function openPrivateChats(){
     <button type="button" class="pinForgotLinkBtn" onclick="openAccountPasswordReset()">Forgot Password?</button>
     <div id="privateUnlockStatus" class="status"></div>
     <button type="button" class="primary" onclick="verifyPrivateUnlockPin()">🔓 अनलॉक करें</button>
-    <button type="button" class="secondary" onclick="openPrivatePinSetup()">🔑 PIN बदलें / जनरेट करें</button>
   </div>`;
+  $("quickMenuModal")?.classList.add("pin-modal-clean");
   $("quickMenuModal").classList.remove("hidden");
   setTimeout(()=>$("privateUnlockPinInput")?.focus(),60);
 }
@@ -1162,9 +1171,9 @@ function openAccountPasswordReset(){
 
     <div id="pinOtpSection" class="hidden">
       <label class="formLabel">OTP (${escapeHTML(targetLabel)})</label>
-      <div class="pinOtpRow">
-        <input id="pinResetOtpCode" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="OTP कोड डालें">
-        <button type="button" class="secondary" id="pinSendOtpBtn" onclick="sendPinResetOtp()">OTP भेजें</button>
+      <div class="pinOtpStack">
+        <button type="button" class="pinOtpSendFullBtn" id="pinSendOtpBtn" onclick="sendPinResetOtp()">📩 OTP भेजें</button>
+        <input id="pinResetOtpCode" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="यहाँ OTP कोड डालें">
       </div>
       <div class="small" style="margin-top:4px">OTP आपके अकाउंट के Email/Mobile (${escapeHTML(targetLabel)}) पर भेजा जाएगा।</div>
     </div>
@@ -1323,9 +1332,23 @@ function openPrivatePinSetup(){
     <button class="primary" onclick="savePrivatePin()">PIN सेव करें</button>
     ${hasExisting?'<button type="button" class="danger" style="width:100%;margin-top:8px" onclick="resetPrivatePin()">🗑️ PIN रीसेट करें</button>':""}
   </div>`;
+  $("quickMenuModal")?.classList.add("pin-modal-clean");
   $("quickMenuModal").classList.remove("hidden");
 }
-async function savePrivatePin(){const a=$("privatePinInput").value,b=$("privatePinConfirm").value;if(!/^\d{6}$/.test(a)){alert("PIN ठीक 6 अंक का रखें");return}if(a!==b){alert("दोनों PIN अलग हैं");return}const hash=await hashPrivatePin(a);localStorage.setItem(PRIVATE_PIN_KEY,hash);privateUnlocked=true;closeQuickMenu();startPrivateAutoLock();renderChats();alert("PIN सेट हो गया।")}
+async function savePrivatePin(){
+  const a=($("privatePinInput")?.value||"").trim();
+  const b=($("privatePinConfirm")?.value||"").trim();
+  if(!/^\d{6}$/.test(a)){alert("PIN ठीक 6 अंक का रखें");return}
+  if(a!==b){alert("दोनों PIN अलग हैं");return}
+  localStorage.removeItem("cwmPrivatePinSaltV1");
+  localStorage.removeItem(PRIVATE_PIN_KEY);
+  const hash=await hashPrivatePin(a);
+  localStorage.setItem(PRIVATE_PIN_KEY,hash);
+  privateUnlocked=false;
+  closeQuickMenu();
+  alert("नया PIN सेव हो गया। अब अगली बार नए PIN से ही Private Chat खुलेगी।");
+  renderChats();
+}
 function startPrivateAutoLock(){if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);privateAutoLockTimer=setTimeout(()=>{privateUnlocked=false;renderChats()},5*60*1000)}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"&&chatFilter==="private"){privateUnlocked=false;if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);renderChats()}});
 function renderGroups(){const q=($("groupsSearchInput")?.value||"").trim().toLowerCase();const list=myChats.filter(c=>c.isGroup&&!chatMetaFor(c).categories.includes("private")&&(c.conversation.title||"").toLowerCase().includes(q));$("groupCount").textContent=list.length;if(!list.length){$("groupList").innerHTML='<div class="empty">अभी कोई Group नहीं है। नया Group बनाएँ।</div>';return}$("groupList").innerHTML=list.map(c=>{const name=c.conversation.title||"Group",preview=c.lastMessage?(c.lastMessage.sender_id===currentUser.id?"आप: ":"")+chatListPreview(c.lastMessage):"Group शुरू करें";return `<div class="userRow" onclick="openGroupChat('${c.conversation.id}')"><div class="avatar">👥</div><div class="userInfo"><div class="userName">${escapeHTML(name)}</div><div class="preview">${escapeHTML(preview)}</div><div class="presenceText">${c.members.length} Members</div></div><div class="time">${timeText(c.lastMessage?.created_at||c.conversation.created_at)}</div></div>`}).join("")}
@@ -1904,7 +1927,7 @@ async function deleteStatus(id){if(!confirm("Status हटाएँ?"))return;aw
 function closeHeaderMenus(){["homeDrawer","homeMoreMenu","menuBackdrop"].forEach(id=>$(id).classList.add("hidden"))}
 function toggleHomeDrawer(){if(chatFilter==="private")lockPrivateChats();const el=$("homeDrawer"),was=el.classList.contains("hidden");closeHeaderMenus();if(was){el.classList.remove("hidden");$("menuBackdrop").classList.remove("hidden")}}
 function toggleMoreMenu(){const el=$("homeMoreMenu"),was=el.classList.contains("hidden");closeHeaderMenus();if(was){el.classList.remove("hidden");$("menuBackdrop").classList.remove("hidden")}}
-function closeQuickMenu(){$("quickMenuModal").classList.add("hidden")}
+function closeQuickMenu(){const m=$("quickMenuModal");if(m){m.classList.remove("pin-modal-clean");m.classList.add("hidden");}}
 function openQuickMenu(type){const title=$("quickMenuTitle"),content=$("quickMenuContent");const prefKey="cwmMenuPrefsV1";let prefs={};try{prefs=JSON.parse(localStorage.getItem(prefKey)||"{}")}catch(e){}
 if(type==="settings"){title.textContent="⚙️ Settings";content.innerHTML=`<p>ऑटो-डाउनलोड विकल्प (इस डिवाइस पर सेव):</p>${["फोटो","ऑडियो","वीडियो","दस्तावेज़"].map(k=>`<label style="display:flex;align-items:center;gap:8px;margin:12px 0"><input type="checkbox" style="width:auto;margin:0" data-pref="${k}" ${prefs[k]!==false?"checked":""}> ${k} Auto-download</label>`).join("")}<button class="primary" onclick="saveMenuPrefs()">सेटिंग सेव करें</button>`}
 else if(type==="privacy"){title.textContent="🔒 Privacy";content.innerHTML=`${["Last Seen","Online Status","Read Receipts","Profile Photo","Status Visibility"].map(k=>`<label style="display:flex;align-items:center;gap:8px;margin:12px 0"><input type="checkbox" style="width:auto;margin:0" data-privacy="${k}" ${prefs["privacy_"+k]!==false?"checked":""}> ${k}</label>`).join("")}<button class="primary" onclick="savePrivacyPrefs()">सेव करें</button>`}
