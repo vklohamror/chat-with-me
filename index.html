@@ -594,13 +594,13 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <button class="iconBtn" aria-label="Menu" onclick="toggleHomeDrawer()">☰</button>
 <div class="headerTitleWrap"><div class="headerTitle">Chat With Me</div></div>
 <div class="headerRight">
-  <button class="iconBtn headerAvatarBtn" id="homeHeaderAvatarBtn" aria-label="Profile" onclick="openMyProfile()" title="मेरा प्रोफाइल">👤</button>
+  <button class="iconBtn headerAvatarBtn" id="homeHeaderAvatarBtn" aria-label="Profile" onclick="openMyProfileViewOnly()" title="प्रोफाइल देखें">👤</button>
   <button class="iconBtn" aria-label="More options" onclick="toggleMoreMenu()">⋮</button>
 </div>
 </div>
 
 <div id="homeDrawer" class="headerMenuPanel hidden">
-<button onclick="closeHeaderMenus();openMyProfile()">👤 मेरा प्रोफाइल</button>
+<button onclick="closeHeaderMenus();profileAllowEdit=true;openMyProfile()">👤 मेरा प्रोफाइल</button>
 <button onclick="closeHeaderMenus();showTab('groups');openCreateGroup()">👥 नया Group बनाएँ</button>
 <button onclick="closeHeaderMenus();showTab('status');openStatusComposer()">🟠 नया Status लगाएँ</button>
 </div>
@@ -1087,7 +1087,39 @@ window._categoryPickerItems=choices;window._categoryPickerCategory=category;rend
 function renderCategoryPickerList(items,category){const list=$("categoryPickerList");if(!list)return;list.innerHTML=items.map(c=>{const id=c.conversation.id,meta=chatMetaFor(c),checked=meta.categories.includes(category),name=c.isGroup?(c.conversation.title||"Group"):displayName(c.peer),avatar=c.isGroup?"👥":avatarHTML(c.peer);return `<label class="groupMember"><input class="memberCheck categoryPickCheck" type="checkbox" data-conv="${id}" ${checked?"checked":""}><div class="avatar">${avatar}</div><div style="flex:1"><strong>${escapeHTML(name)}</strong><div class="small">${c.isGroup?"Group":"Private Chat"}</div></div></label>`}).join("")||'<div class="empty">पहले चैट शुरू करें या Group बनाएँ।</div>'}
 function filterCategoryPicker(){const q=$("categoryPickerSearch").value.trim().toLowerCase(),category=window._categoryPickerCategory;const items=(window._categoryPickerItems||[]).filter(c=>(c.isGroup?(c.conversation.title||"Group"):displayName(c.peer)).toLowerCase().includes(q));renderCategoryPickerList(items,category)}
 function saveCategoryPicker(category){const meta=getChatMeta();document.querySelectorAll(".categoryPickCheck").forEach(ch=>{const id=ch.dataset.conv,entry=normalizedMeta(meta[id]);if(ch.checked){if(!entry.categories.includes(category))entry.categories.push(category)}else entry.categories=entry.categories.filter(x=>x!==category);meta[id]=entry});saveChatMeta(meta);closeQuickMenu();renderChats()}
-async function openPrivateChats(){setChatFilter("private");const pinHash=localStorage.getItem(PRIVATE_PIN_KEY);if(!pinHash){openPrivatePinSetup();return}const input=prompt("Private Chats खोलने के लिए 6-digit PIN डालें:");if(input===null){privateUnlocked=false;renderChats();return}if(!/^\d{6}$/.test(input)){alert("PIN 6 अंकों का होना चाहिए");privateUnlocked=false;renderChats();return}const hash=await hashPrivatePin(input);if(hash!==pinHash){alert("PIN गलत है");privateUnlocked=false;renderChats();return}privateUnlocked=true;startPrivateAutoLock();renderChats()}
+function openPrivateChats(){
+  setChatFilter("private");
+  const pinHash=localStorage.getItem(PRIVATE_PIN_KEY);
+  if(!pinHash){openPrivatePinSetup();return;}
+  if(privateUnlocked){renderChats();return;}
+  const c=$("quickMenuContent");
+  $("quickMenuTitle").textContent="🔒 Private Chats Lock";
+  c.innerHTML=`<div class="pinSetupBox">
+    <p class="small">अपनी Private Chats देखने के लिए 6-digit PIN डालें।</p>
+    <label class="formLabel">6-digit PIN</label>
+    <input id="privateUnlockPinInput" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="******" onkeydown="if(event.key==='Enter')verifyPrivateUnlockPin()">
+    <div id="privateUnlockStatus" class="status"></div>
+    <button type="button" class="primary" onclick="verifyPrivateUnlockPin()">🔓 अनलॉक करें</button>
+    <button type="button" class="secondary" onclick="openPrivatePinSetup()">🔑 PIN बदलें / जनरेट करें</button>
+  </div>`;
+  $("quickMenuModal").classList.remove("hidden");
+  setTimeout(()=>$("privateUnlockPinInput")?.focus(),60);
+}
+async function verifyPrivateUnlockPin(){
+  const input=($("privateUnlockPinInput")?.value||"").trim();
+  const st=$("privateUnlockStatus");
+  if(!/^\d{6}$/.test(input)){if(st)st.textContent="कृपया 6 अंकों का सही PIN डालें।";return;}
+  const pinHash=localStorage.getItem(PRIVATE_PIN_KEY);
+  const hash=await hashPrivatePin(input);
+  if(hash!==pinHash){
+    if(st)st.textContent="गलत PIN। कृपया दोबारा प्रयास करें।";
+    privateUnlocked=false;return;
+  }
+  privateUnlocked=true;
+  closeQuickMenu();
+  startPrivateAutoLock();
+  renderChats();
+}
 async function hashPrivatePin(pin){const enc=new TextEncoder();let salt=localStorage.getItem("cwmPrivatePinSaltV1");if(!salt){salt=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem("cwmPrivatePinSaltV1",salt)}const data=enc.encode(salt+":" +pin);const digest=await crypto.subtle.digest("SHA-256",data);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
 function generateRandomPrivatePin(){
   const arr=new Uint32Array(1);
@@ -1660,8 +1692,10 @@ function syncHomeHeaderAvatar(){
 }
 
 /* PROFILE */
-function openMyProfile(){chatOriginTab=currentTab;if(mobileBackReady)history.pushState({cwmScreen:"profile",tab:currentTab},"");currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile;renderMyProfile();showPage("profilePage");$("profileEditPanel").classList.add("hidden")}
-function renderMyProfile(){const p=currentProfile||{};$("profilePhoto").innerHTML=p.avatar_url?`<img src="${escapeHTML(p.avatar_url)}">`:escapeHTML(initials(displayName(p)));$("profileViewName").textContent=displayName(p);$("profileViewUsername").textContent=p.username?"@"+p.username:"Username सेट नहीं है";$("profileViewAbout").textContent=p.about||"About अभी नहीं लिखा"}
+let profileAllowEdit=true;
+function openMyProfileViewOnly(){profileAllowEdit=false;openMyProfile();}
+function openMyProfile(){chatOriginTab=currentTab;if(mobileBackReady)history.pushState({cwmScreen:"profile",tab:currentTab},"");currentProfile=profiles.find(p=>p.id===currentUser.id)||currentProfile;renderMyProfile();showPage("profilePage");$("profileEditPanel").classList.add("hidden");const editBtn=document.querySelector("#profilePage .profileCard .primary");if(editBtn)editBtn.classList.toggle("hidden",!profileAllowEdit);}
+function renderMyProfile(){const p=currentProfile||{};$("profilePhoto").innerHTML=p.avatar_url?`<img src="${escapeHTML(p.avatar_url)}">`:escapeHTML(initials(displayName(p)));$("profileViewName").textContent=displayName(p);$("profileViewUsername").textContent=p.username?"@"+p.username:"Username सेट नहीं है";$("profileViewAbout").textContent=p.about||"About अभी नहीं लिखा";const cam=document.querySelector("#profilePage .avatarCamBtn");if(cam)cam.classList.toggle("hidden",!profileAllowEdit);}
 function showProfileEdit(){const p=currentProfile||{};$("editName").value=p.full_name||p.name||"";$("editUsername").value=p.username||"";$("editAbout").value=p.about||"";$("profileEditPanel").classList.remove("hidden");status("profileStatus","")}
 function hideProfileEdit(){$("profileEditPanel").classList.add("hidden")}
 async function saveMyProfile(){const name=$("editName").value.trim(),username=$("editUsername").value.trim().toLowerCase().replace(/^@/,""),about=$("editAbout").value.trim(),file=$("avatarFile").files[0];if(!name){status("profileStatus","नाम लिखें");return}status("profileStatus","सेव हो रहा है...");try{let avatar_url=currentProfile?.avatar_url||null;if(croppedAvatarBlob){const path=currentUser.id+"/"+Date.now()+".jpg";await sb.storage.from("chat-avatars").upload(path,croppedAvatarBlob,{upsert:true,contentType:"image/jpeg"});avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl;croppedAvatarBlob=null;$("croppedPreviewHint")?.classList.add("hidden");}else if(file){const ext=(file.name.split(".").pop()||"jpg").toLowerCase(),path=currentUser.id+"/"+Date.now()+"."+ext;await sb.storage.from("chat-avatars").upload(path,file,{upsert:true,contentType:file.type});avatar_url=sb.storage.from("chat-avatars").getPublicUrl(path).data.publicUrl}const {data,error}=await sb.from("profiles").update({full_name:name,username:username||null,about:about||null,avatar_url}).eq("id",currentUser.id).select().single();if(error)throw error;currentProfile=data;await getProfiles();renderMyProfile();hideProfileEdit();status("profileStatus","प्रोफाइल सेव हो गई ✓");}catch(e){status("profileStatus","त्रुटि: "+e.message)}}
