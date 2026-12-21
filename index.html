@@ -547,6 +547,21 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
   box-shadow:0 6px 18px rgba(21,128,61,0.38) !important;
 }
 
+
+/* --- v10: Status bar / top strip matches navigation/header green + reload & private PIN polish --- */
+.topPaleStrip{
+  background:linear-gradient(135deg,#15803D,#16A34A) !important;
+  border-bottom:1px solid rgba(255,255,255,0.85) !important;
+  height:max(24px,env(safe-area-inset-top)) !important;
+}
+#homePage>.header,#profilePage>.header,#otherProfilePage>.header{
+  top:max(24px,env(safe-area-inset-top)) !important;
+}
+.headerMenuPanel{top:86px !important;}
+.pinSetupBox{display:flex;flex-direction:column;gap:8px;}
+.pinRowBtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+.pinRowBtns button{flex:1;min-width:120px;}
+
 </style>
 </head>
 <body>
@@ -593,6 +608,7 @@ hr{border:0;border-top:1px solid var(--border);margin:15px 0}
 <div id="homeMoreMenu" class="headerMenuPanel hidden">
 <button onclick="closeHeaderMenus();openQuickMenu('settings')">⚙️ Settings</button>
 <button onclick="closeHeaderMenus();openQuickMenu('privacy')">🔒 Privacy</button>
+<button onclick="closeHeaderMenus();openPrivatePinSetup()">🔑 Private Chat PIN</button>
 <button onclick="closeHeaderMenus();openQuickMenu('starred')">⭐ Starred Messages</button>
 <button onclick="closeHeaderMenus();openQuickMenu('about')">ℹ️ About Chat With Me</button>
 <button onclick="closeHeaderMenus();openQuickMenu('changeAccount')">🔄 Change Account</button>
@@ -953,9 +969,13 @@ async function getMyChatData(){
  }
  myChats.sort((a,b)=>new Date(b.lastMessage?.created_at||b.conversation.created_at||0)-new Date(a.lastMessage?.created_at||a.conversation.created_at||0));
 }
+let loadHomeBusy=false,loadHomeQueued=false;
 async function loadHome(){
  if(!currentUser)return;
- showPage("homePage");status("homeStatus","चैट लोड हो रही हैं...");
+ if(loadHomeBusy){loadHomeQueued=true;return;}
+ loadHomeBusy=true;
+ showPage("homePage");
+ if(!myChats.length)status("homeStatus","चैट लोड हो रही हैं...");
  try{
   await getProfiles();
   startPresence();startReceiptRealtime();
@@ -964,6 +984,7 @@ async function loadHome(){
   subscribeHomeRealtime();subscribeProfilesRealtime();subscribeCallInbox();startHomeAutoSync();
   Promise.allSettled([loadPresence(),loadStatuses()]);
  }catch(e){status("homeStatus","लोड नहीं हुआ: "+e.message)}
+ finally{loadHomeBusy=false;if(loadHomeQueued){loadHomeQueued=false;setTimeout(()=>loadHome(),350);}}
 }
 
 
@@ -974,10 +995,11 @@ function startHomeAutoSync(){
     if(!currentUser||document.visibilityState!=="visible")return;
     if($("homePage")?.classList.contains("hidden")||!$("chatPage")?.classList.contains("hidden"))return;
     try{
+      if(loadHomeBusy||homeListRefreshBusy)return;
       await getMyChatData();
       if(currentTab!=="calls")renderCurrentTab();
     }catch(e){}
-  },5000);
+  },15000);
 }
 function stopHomeAutoSync(){
   if(homeAutoSyncTimer){clearInterval(homeAutoSyncTimer);homeAutoSyncTimer=null}
@@ -1067,7 +1089,46 @@ function filterCategoryPicker(){const q=$("categoryPickerSearch").value.trim().t
 function saveCategoryPicker(category){const meta=getChatMeta();document.querySelectorAll(".categoryPickCheck").forEach(ch=>{const id=ch.dataset.conv,entry=normalizedMeta(meta[id]);if(ch.checked){if(!entry.categories.includes(category))entry.categories.push(category)}else entry.categories=entry.categories.filter(x=>x!==category);meta[id]=entry});saveChatMeta(meta);closeQuickMenu();renderChats()}
 async function openPrivateChats(){setChatFilter("private");const pinHash=localStorage.getItem(PRIVATE_PIN_KEY);if(!pinHash){openPrivatePinSetup();return}const input=prompt("Private Chats खोलने के लिए 6-digit PIN डालें:");if(input===null){privateUnlocked=false;renderChats();return}if(!/^\d{6}$/.test(input)){alert("PIN 6 अंकों का होना चाहिए");privateUnlocked=false;renderChats();return}const hash=await hashPrivatePin(input);if(hash!==pinHash){alert("PIN गलत है");privateUnlocked=false;renderChats();return}privateUnlocked=true;startPrivateAutoLock();renderChats()}
 async function hashPrivatePin(pin){const enc=new TextEncoder();let salt=localStorage.getItem("cwmPrivatePinSaltV1");if(!salt){salt=Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem("cwmPrivatePinSaltV1",salt)}const data=enc.encode(salt+":" +pin);const digest=await crypto.subtle.digest("SHA-256",data);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("")}
-function openPrivatePinSetup(){const c=$("quickMenuContent");$("quickMenuTitle").textContent="🔒 Private PIN सेट करें";c.innerHTML=`<p>Private चैट के लिए 6 अंकों का PIN बनाएँ।</p><label class="formLabel">6-digit PIN</label><input id="privatePinInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••"><label class="formLabel">PIN दोबारा</label><input id="privatePinConfirm" type="password" inputmode="numeric" maxlength="6" placeholder="••••••"><p class="small">नोट: यह चरण चैट को ऐप की सूची से छिपाता है।</p><button class="primary" onclick="savePrivatePin()">PIN सेव करें</button>`;$("quickMenuModal").classList.remove("hidden")}
+function generateRandomPrivatePin(){
+  const arr=new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const pin=String(arr[0]%1000000).padStart(6,"0");
+  if($("privatePinInput"))$("privatePinInput").value=pin;
+  if($("privatePinConfirm"))$("privatePinConfirm").value=pin;
+  const box=$("generatedPinDisplay");
+  if(box){box.textContent="जनरेट किया गया PIN: "+pin;box.classList.remove("hidden");}
+}
+function copyGeneratedPrivatePin(){
+  const pin=($("privatePinInput")?.value||"").trim();
+  if(!/^\d{6}$/.test(pin)){alert("पहले 6 अंकों का PIN डालें या जनरेट करें।");return;}
+  navigator.clipboard?.writeText(pin).then(()=>alert("PIN कॉपी हो गया: "+pin)).catch(()=>alert("PIN: "+pin));
+}
+function resetPrivatePin(){
+  if(!confirm("क्या आप Private PIN हटाना चाहते हैं? इसके बाद नया PIN जनरेट करना होगा।"))return;
+  localStorage.removeItem(PRIVATE_PIN_KEY);
+  localStorage.removeItem("cwmPrivatePinSaltV1");
+  privateUnlocked=false;
+  openPrivatePinSetup();
+}
+function openPrivatePinSetup(){
+  const c=$("quickMenuContent");
+  const hasExisting=!!localStorage.getItem(PRIVATE_PIN_KEY);
+  $("quickMenuTitle").textContent="🔒 Private Chat PIN जनरेटर";
+  c.innerHTML=`<div class="pinSetupBox">
+    <p class="small">${hasExisting?"आपका Private PIN पहले से सेट है। नया PIN जनरेट या बदल सकते हैं।":"Private चैट के लिए 6 अंकों का PIN जनरेट करें या खुद लिखें।"}</p>
+    <div class="pinRowBtns">
+      <button type="button" class="secondary" onclick="generateRandomPrivatePin()">🎲 Auto PIN जनरेट करें</button>
+      <button type="button" class="secondary" onclick="copyGeneratedPrivatePin()">📋 कॉपी करें</button>
+    </div>
+    <div id="generatedPinDisplay" class="status hidden" style="font-weight:700"></div>
+    <label class="formLabel">6-digit PIN</label><input id="privatePinInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <label class="formLabel">PIN दोबारा</label><input id="privatePinConfirm" type="password" inputmode="numeric" maxlength="6" placeholder="••••••">
+    <p class="small">नोट: PIN सुरक्षित SHA-256 हैश के रूप में सेव होता है।</p>
+    <button class="primary" onclick="savePrivatePin()">PIN सेव करें</button>
+    ${hasExisting?'<button type="button" class="danger" style="width:100%;margin-top:8px" onclick="resetPrivatePin()">🗑️ PIN रीसेट करें</button>':""}
+  </div>`;
+  $("quickMenuModal").classList.remove("hidden");
+}
 async function savePrivatePin(){const a=$("privatePinInput").value,b=$("privatePinConfirm").value;if(!/^\d{6}$/.test(a)){alert("PIN ठीक 6 अंक का रखें");return}if(a!==b){alert("दोनों PIN अलग हैं");return}const hash=await hashPrivatePin(a);localStorage.setItem(PRIVATE_PIN_KEY,hash);privateUnlocked=true;closeQuickMenu();startPrivateAutoLock();renderChats();alert("PIN सेट हो गया।")}
 function startPrivateAutoLock(){if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);privateAutoLockTimer=setTimeout(()=>{privateUnlocked=false;renderChats()},5*60*1000)}
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"&&chatFilter==="private"){privateUnlocked=false;if(privateAutoLockTimer)clearTimeout(privateAutoLockTimer);renderChats()}});
