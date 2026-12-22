@@ -963,7 +963,105 @@ window.addEventListener("pagehide",()=>{if(currentUser)markOffline()});
 /* AUTH */
 function toggleAuth(){isSignup=!isSignup;$("authTitle").textContent=isSignup?"नया अकाउंट बनाएँ":"Login करें";$("authBtn").textContent=isSignup?"Signup करें":"Login करें";$("nameBox").classList.toggle("hidden",!isSignup);$("toggleText").textContent=isSignup?"पहले से अकाउंट है?":"नया अकाउंट बनाना है?";$("toggleBtn").textContent=isSignup?"Login करें":"Signup करें";status("authStatus","")}
 async function handleAuth(){const email=$("emailInput").value.trim(),password=$("passwordInput").value,name=$("nameInput").value.trim();if(!email||!password){status("authStatus","Email और Password भरें");return}if(isSignup&&!name){status("authStatus","अपना नाम लिखें");return}$("authBtn").disabled=true;status("authStatus","कृपया प्रतीक्षा करें...");try{if(isSignup){const {data,error}=await sb.auth.signUp({email,password,options:{data:{name,full_name:name}}});if(error)throw error;if(data.session){currentUser=data.user;await ensureProfile(name);await loadHome()}else{status("authStatus","अकाउंट बन गया। अब Login करें।");isSignup=false;toggleAuth()}}else{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;currentUser=data.user;await ensureProfile(currentUser.user_metadata?.full_name||currentUser.user_metadata?.name||"");await loadHome()}}catch(e){status("authStatus","त्रुटि: "+e.message)}finally{$("authBtn").disabled=false}}
-async function resetPassword(){const email=$("emailInput").value.trim();if(!email){status("authStatus","कृपया ऊपर अपना Email लिखें।");return}status("authStatus","Reset लिंक भेजा जा रहा है...");try{const {error}=await sb.auth.resetPasswordForEmail(email);if(error)throw error;status("authStatus","Password reset लिंक आपके Email पर भेज दिया गया है ✓");}catch(e){status("authStatus","त्रुटि: "+e.message)}}
+function resetPassword(){
+  const emailPrefill=($("emailInput")?.value||"").trim();
+  const c=$("quickMenuContent");
+  if(!c||!$("quickMenuModal")){return;}
+  $("quickMenuTitle").textContent="🔑 अकाउंट पासवर्ड बदलें / भूल गए";
+  c.innerHTML=`<div class="pinSetupBox">
+    <div class="pinVerifyModeBar" role="tablist">
+      <button type="button" class="pinVerifyModeBtn active" id="authModeOldBtn" onclick="switchAuthResetMode('old')">Old Password</button>
+      <button type="button" class="pinVerifyModeBtn" id="authModeOtpBtn" onclick="switchAuthResetMode('otp')">OTP / Reset Link</button>
+    </div>
+
+    <label class="formLabel">Gmail / Email</label>
+    <input id="authResetEmail" type="email" value="${escapeHTML(emailPrefill)}" placeholder="अपना Gmail / Email डालें">
+
+    <div id="authOldPassBox">
+      <label class="formLabel">Old Password</label>
+      <input id="authResetOldPass" type="password" autocomplete="current-password" placeholder="पुराना Password डालें">
+    </div>
+
+    <div id="authOtpBox" class="hidden">
+      <div class="pinOtpStack">
+        <button type="button" class="pinOtpSendFullBtn" id="authSendOtpBtn" onclick="sendAuthResetOtp()">📩 OTP / Reset Link भेजें</button>
+        <input id="authResetOtpInput" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="यदि OTP आया है तो यहाँ डालें">
+      </div>
+    </div>
+
+    <label class="formLabel">New Password</label>
+    <input id="authResetNewPass" type="password" autocomplete="new-password" placeholder="नया Password डालें">
+
+    <label class="formLabel">Confirm Password</label>
+    <input id="authResetConfirmPass" type="password" autocomplete="new-password" placeholder="नया Password दोबारा डालें">
+
+    <div id="authResetStatus" class="status"></div>
+    <button type="button" class="primary" id="authResetSubmitBtn" onclick="submitAuthPasswordReset()">✓ Login Password बदलें</button>
+  </div>`;
+  $("quickMenuModal")?.classList.remove("pin-modal-clean");
+  $("quickMenuModal").classList.remove("hidden");
+  setTimeout(()=>$("authResetEmail")?.focus(),50);
+}
+let authResetMode="old";
+function switchAuthResetMode(mode){
+  authResetMode=mode==="otp"?"otp":"old";
+  $("authModeOldBtn")?.classList.toggle("active",authResetMode==="old");
+  $("authModeOtpBtn")?.classList.toggle("active",authResetMode==="otp");
+  $("authOldPassBox")?.classList.toggle("hidden",authResetMode!=="old");
+  $("authOtpBox")?.classList.toggle("hidden",authResetMode!=="otp");
+  status("authResetStatus","");
+}
+async function sendAuthResetOtp(){
+  const email=($("authResetEmail")?.value||"").trim();
+  const st=$("authResetStatus");
+  if(!email){if(st)st.textContent="कृपया Gmail / Email डालें।";return;}
+  if(st)st.textContent="OTP / Reset लिंक भेजा जा रहा है...";
+  try{
+    const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+    if(error){
+      const {error:rErr}=await sb.auth.resetPasswordForEmail(email);
+      if(rErr)throw rErr;
+      if(st)st.textContent="Password reset लिंक आपके Gmail ("+email+") पर भेज दिया गया है ✓";
+    }else{
+      if(st)st.textContent="OTP आपके Gmail ("+email+") पर भेज दिया गया है ✓";
+    }
+  }catch(e){
+    if(st)st.textContent="त्रुटि: "+(e.message||e);
+  }
+}
+async function submitAuthPasswordReset(){
+  const email=($("authResetEmail")?.value||"").trim();
+  const newPass=($("authResetNewPass")?.value||"");
+  const confirmPass=($("authResetConfirmPass")?.value||"");
+  const st=$("authResetStatus");
+  const btn=$("authResetSubmitBtn");
+  if(!email){if(st)st.textContent="कृपया Gmail / Email डालें।";return;}
+  if(newPass.length<6){if(st)st.textContent="New Password कम से कम 6 अक्षरों का होना चाहिए।";return;}
+  if(newPass!==confirmPass){if(st)st.textContent="New Password और Confirm Password मेल नहीं खाते।";return;}
+  if(btn)btn.disabled=true;
+  if(st)st.textContent="अपडेट हो रहा है...";
+  try{
+    if(authResetMode==="old"){
+      const oldPass=($("authResetOldPass")?.value||"");
+      if(!oldPass)throw new Error("कृपया Old Password डालें।");
+      const {error:reErr}=await sb.auth.signInWithPassword({email,password:oldPass});
+      if(reErr)throw new Error("Old Password गलत है।");
+    }else{
+      const otpCode=($("authResetOtpInput")?.value||"").trim();
+      if(!otpCode)throw new Error("कृपया OTP कोड डालें।");
+      const {error:vErr}=await sb.auth.verifyOtp({email,token:otpCode,type:"email"});
+      if(vErr)throw new Error("OTP सत्यापन असफल: "+(vErr.message||vErr));
+    }
+    const {error:uErr}=await sb.auth.updateUser({password:newPass});
+    if(uErr)throw uErr;
+    if(st)st.textContent="Login Password सफलतापूर्वक बदल गया ✓";
+    setTimeout(()=>closeQuickMenu(),900);
+  }catch(e){
+    if(st)st.textContent=e.message||String(e);
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+}
 async function ensureProfile(name){if(!currentUser)return;const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();if(error)throw error;if(data){currentProfile=data;if(!data.full_name&&name)await sb.from("profiles").update({full_name:name}).eq("id",currentUser.id)}else currentProfile=null}
 async function logout(){callsCache=null;stopHomeAutoSync();stopChatAutoSync();if(homeListRefreshTimer){clearTimeout(homeListRefreshTimer);homeListRefreshTimer=null}if(homeRealtimeChannel){await sb.removeChannel(homeRealtimeChannel);homeRealtimeChannel=null}stopTypingNow();if(typingChannel)await sb.removeChannel(typingChannel);typingChannel=null;for(const ch of [presenceChannel,messageChannel,receiptChannel,deliveryChannel])if(ch)await sb.removeChannel(ch);presenceChannel=messageChannel=receiptChannel=deliveryChannel=null;if(presenceHeartbeat)clearInterval(presenceHeartbeat);presenceHeartbeat=null;receiptCache={};presenceCache={};await sb.auth.signOut();currentUser=null;profiles=[];myChats=[];activeChat=null;activeConversation=null;renderedMessageData.clear();activeGroup=false;activeGroupMembers=[];allStatuses=[];showPage("authPage")}
 
@@ -1157,7 +1255,7 @@ function openAccountPasswordReset(){
   const accountPhone=currentUser?.phone||"";
   const targetLabel=accountEmail||accountPhone||"रजिस्टर्ड Email / Mobile";
   const c=$("quickMenuContent");
-  $("quickMenuTitle").textContent="🔑 Password Reset";
+  $("quickMenuTitle").textContent="🔑 Private PIN Reset";
   c.innerHTML=`<div class="pinSetupBox">
     <div class="pinVerifyModeBar" role="tablist">
       <button type="button" class="pinVerifyModeBtn active" id="pinModeOldBtn" onclick="switchPinResetMode('old')">Old Password</button>
@@ -1179,13 +1277,13 @@ function openAccountPasswordReset(){
     </div>
 
     <label class="formLabel">New Password</label>
-    <input id="pinResetNewPassword" type="password" autocomplete="new-password" placeholder="नया Password / 6-digit PIN डालें">
+    <input id="pinResetNewPassword" type="password" autocomplete="new-password" placeholder="नया 6-digit PIN डालें">
 
     <label class="formLabel">Confirm Password</label>
-    <input id="pinResetConfirmPassword" type="password" autocomplete="new-password" placeholder="नया Password / 6-digit PIN दोबारा डालें">
+    <input id="pinResetConfirmPassword" type="password" autocomplete="new-password" placeholder="नया 6-digit PIN दोबारा डालें">
 
     <div id="pinResetStatus" class="status"></div>
-    <button type="button" class="primary" id="pinResetSubmitBtn" onclick="submitAccountPasswordReset()">✓ Password Change करें</button>
+    <button type="button" class="primary" id="pinResetSubmitBtn" onclick="submitAccountPasswordReset()">✓ PIN Change करें</button>
     <button type="button" class="secondary" onclick="openPrivateChats()">← वापस PIN Box पर जाएँ</button>
   </div>`;
   $("quickMenuModal").classList.remove("hidden");
@@ -1266,20 +1364,15 @@ async function submitAccountPasswordReset(){
       if(vData?.user)currentUser=vData.user;
     }
 
-    const {data:uData,error:uErr}=await sb.auth.updateUser({password:newPass});
-    if(uErr)throw uErr;
-    if(uData?.user)currentUser=uData.user;
-
-    if(/^\d{6}$/.test(newPass)){
-      localStorage.removeItem("cwmPrivatePinSaltV1");
-      localStorage.removeItem(PRIVATE_PIN_KEY);
-      const newPinHash=await hashPrivatePin(newPass);
-      localStorage.setItem(PRIVATE_PIN_KEY,newPinHash);
-      privateUnlocked=false;
-      if(st)st.textContent="Password और Private Chat PIN दोनों बदल गए ✓";
-    }else{
-      if(st)st.textContent="Account Password बदल गया ✓ (Private PIN बदलने के लिए ठीक 6 अंकों का PIN रखें)";
+    if(!/^\d{6}$/.test(newPass)){
+      throw new Error("Private Chat PIN ठीक 6 अंकों का होना चाहिए (अकाउंट पासवर्ड नहीं बदला जाएगा)।");
     }
+    localStorage.removeItem("cwmPrivatePinSaltV1");
+    localStorage.removeItem(PRIVATE_PIN_KEY);
+    const newPinHash=await hashPrivatePin(newPass);
+    localStorage.setItem(PRIVATE_PIN_KEY,newPinHash);
+    privateUnlocked=false;
+    if(st)st.textContent="Private Chat PIN बदल गया ✓ (अकाउंट लॉगिन पासवर्ड वही रहेगा)";
     setTimeout(()=>openPrivateChats(),900);
   }catch(e){
     if(st)st.textContent=e.message||String(e);
